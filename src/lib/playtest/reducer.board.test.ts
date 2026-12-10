@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { engineDeck } from '../testUtils'
 import { assertConservation } from './invariants'
 import { reduce } from './reducer'
-import { handGame } from './testGame'
+import { handGame, patchPlayer } from './testGame'
 import { findInPlay, locate, topCard } from './selectors'
 import type { Action, GameState } from './types'
 
@@ -21,16 +21,16 @@ describe('PLAY_TO_BENCH', () => {
   it('moves a card from the hand into a new Bench slot', () => {
     const { state, hand } = game('Seedling', 'Pebble')
     const after = run(state, { type: 'PLAY_TO_BENCH', uid: hand[0] }, { type: 'PLAY_TO_BENCH', uid: hand[1] })
-    expect(after.player.bench.map((s) => topCard(s).uid)).toEqual(hand)
-    expect(after.player.bench[0]).toMatchObject({ id: 'p1', damage: 0, enteredPlayOnTurn: 2, evolvedOnTurn: null })
-    expect(after.player.hand).toEqual([])
+    expect(after.players[0].bench.map((s) => topCard(s).uid)).toEqual(hand)
+    expect(after.players[0].bench[0]).toMatchObject({ id: 'p1', damage: 0, enteredPlayOnTurn: 2, evolvedOnTurn: null })
+    expect(after.players[0].hand).toEqual([])
     expect(lastLog(after)).toBe('Played Pebble to the Bench.')
     assertConservation(after)
   })
 
   it('is a no-op (same reference) for a card that is not in the hand', () => {
     const { state } = game('Seedling')
-    expect(reduce(state, { type: 'PLAY_TO_BENCH', uid: state.player.deck[0].uid })).toBe(state)
+    expect(reduce(state, { type: 'PLAY_TO_BENCH', uid: state.players[0].deck[0].uid })).toBe(state)
     expect(reduce(state, { type: 'PLAY_TO_BENCH', uid: 'nope#1' })).toBe(state)
   })
 })
@@ -51,7 +51,7 @@ describe('EVOLVE', () => {
       { type: 'END_TURN' },
     )
     const after = reduce(before, { type: 'EVOLVE', uid: stage1, target: basic })
-    const active = after.player.active!
+    const active = after.players[0].active!
     expect(uids(active.stack)).toEqual([basic, stage1])
     expect(uids(active.attached)).toEqual([energy, tool])
     expect(active).toMatchObject({ id: 'p1', damage: 30, condition: null, poisoned: false, burned: false, enteredPlayOnTurn: 2, evolvedOnTurn: 3, evolutionsOnTurn: 1 })
@@ -62,15 +62,15 @@ describe('EVOLVE', () => {
   it('does not check evolveFrom (a mismatch is only a warning)', () => {
     const { state, hand } = game('Pebble', 'Bloom')
     const after = run(state, { type: 'PLAY_TO_BENCH', uid: hand[0] }, { type: 'EVOLVE', uid: hand[1], target: hand[0] })
-    expect(uids(after.player.bench[0].stack)).toEqual(hand)
+    expect(uids(after.players[0].bench[0].stack)).toEqual(hand)
   })
 
   it('accepts a card from any zone', () => {
     const { state, hand } = game('Seedling')
-    const stage1 = state.player.deck.find((c) => c.card.name === 'Sprout')!.uid
+    const stage1 = state.players[0].deck.find((c) => c.card.name === 'Sprout')!.uid
     const after = run(state, { type: 'PLAY_TO_BENCH', uid: hand[0] }, { type: 'EVOLVE', uid: stage1, target: 'p1' })
-    expect(topCard(after.player.bench[0]).uid).toBe(stage1)
-    expect(after.player.deck).toHaveLength(state.player.deck.length - 1)
+    expect(topCard(after.players[0].bench[0]).uid).toBe(stage1)
+    expect(after.players[0].deck).toHaveLength(state.players[0].deck.length - 1)
   })
 
   it('is a no-op (same reference) for an unknown card or target, or a card already in that Pokémon', () => {
@@ -86,17 +86,17 @@ describe('ATTACH', () => {
   it('counts an Energy attached from the hand', () => {
     const { state, hand } = game('Seedling', ENERGY, ENERGY)
     const after = run(state, { type: 'PLAY_TO_BENCH', uid: hand[0] }, { type: 'ATTACH', uid: hand[1], target: 'p1' }, { type: 'ATTACH', uid: hand[2], target: 'p1' })
-    expect(uids(after.player.bench[0].attached)).toEqual([hand[1], hand[2]])
-    expect(after.turnCounts.energyAttached).toBe(2)
+    expect(uids(after.players[0].bench[0].attached)).toEqual([hand[1], hand[2]])
+    expect(after.players[0].turnCounts.energyAttached).toBe(2)
     expect(lastLog(after)).toBe('Attached Grass Energy to Seedling.')
   })
 
   it('does not count an Energy attached from another zone, or a Tool', () => {
     const { state, hand } = game('Seedling', 'Cape')
-    const energy = state.player.deck.find((c) => c.card.category === 'Energy')!.uid
+    const energy = state.players[0].deck.find((c) => c.card.category === 'Energy')!.uid
     const after = run(state, { type: 'PLAY_TO_BENCH', uid: hand[0] }, { type: 'ATTACH', uid: energy, target: 'p1' }, { type: 'ATTACH', uid: hand[1], target: 'p1' })
-    expect(uids(after.player.bench[0].attached)).toEqual([energy, hand[1]])
-    expect(after.turnCounts.energyAttached).toBe(0)
+    expect(uids(after.players[0].bench[0].attached)).toEqual([energy, hand[1]])
+    expect(after.players[0].turnCounts.energyAttached).toBe(0)
     assertConservation(after)
   })
 
@@ -105,9 +105,9 @@ describe('ATTACH', () => {
     const [a, b, energy] = hand
     const before = run(state, { type: 'PLAY_TO_BENCH', uid: a }, { type: 'PLAY_TO_BENCH', uid: b }, { type: 'ATTACH', uid: energy, target: a })
     const after = reduce(before, { type: 'ATTACH', uid: energy, target: b })
-    expect(after.player.bench[0].attached).toEqual([])
-    expect(uids(after.player.bench[1].attached)).toEqual([energy])
-    expect(after.turnCounts.energyAttached).toBe(1)
+    expect(after.players[0].bench[0].attached).toEqual([])
+    expect(uids(after.players[0].bench[1].attached)).toEqual([energy])
+    expect(after.players[0].turnCounts.energyAttached).toBe(1)
   })
 
   it('is a no-op (same reference) for an unknown card or target, or a card already on that Pokémon', () => {
@@ -116,7 +116,7 @@ describe('ATTACH', () => {
     expect(reduce(before, { type: 'ATTACH', uid: hand[1], target: 'p1' })).toBe(before)
     expect(reduce(before, { type: 'ATTACH', uid: hand[0], target: 'p1' })).toBe(before)
     expect(reduce(before, { type: 'ATTACH', uid: 'nope#1', target: 'p1' })).toBe(before)
-    expect(reduce(before, { type: 'ATTACH', uid: before.player.deck[0].uid, target: 'p9' })).toBe(before)
+    expect(reduce(before, { type: 'ATTACH', uid: before.players[0].deck[0].uid, target: 'p9' })).toBe(before)
   })
 })
 
@@ -124,27 +124,27 @@ describe('PLAY_TRAINER', () => {
   it('discards a Supporter and counts it', () => {
     const { state, hand } = game('Research', 'Research')
     const after = run(state, { type: 'PLAY_TRAINER', uid: hand[0] }, { type: 'PLAY_TRAINER', uid: hand[1] })
-    expect(uids(after.player.discard)).toEqual(hand)
-    expect(after.turnCounts).toMatchObject({ supportersPlayed: 2, stadiumsPlayed: 0 })
+    expect(uids(after.players[0].discard)).toEqual(hand)
+    expect(after.players[0].turnCounts).toMatchObject({ supportersPlayed: 2, stadiumsPlayed: 0 })
     expect(lastLog(after)).toBe('Played the Supporter Research.')
   })
 
   it('discards an Item without counting anything', () => {
     const { state, hand } = game('Ball')
     const after = reduce(state, { type: 'PLAY_TRAINER', uid: hand[0] })
-    expect(uids(after.player.discard)).toEqual(hand)
-    expect(after.turnCounts).toEqual(state.turnCounts)
+    expect(uids(after.players[0].discard)).toEqual(hand)
+    expect(after.players[0].turnCounts).toEqual(state.players[0].turnCounts)
   })
 
   it('puts a Stadium in the Stadium spot, and a second Stadium discards the first', () => {
     const { state, hand } = game('Arena', 'Arena')
     const first = reduce(state, { type: 'PLAY_TRAINER', uid: hand[0] })
-    expect(first.player.stadium?.uid).toBe(hand[0])
-    expect(first.player.discard).toEqual([])
+    expect(first.players[0].stadium?.uid).toBe(hand[0])
+    expect(first.players[0].discard).toEqual([])
     const second = reduce(first, { type: 'PLAY_TRAINER', uid: hand[1] })
-    expect(second.player.stadium?.uid).toBe(hand[1])
-    expect(uids(second.player.discard)).toEqual([hand[0]])
-    expect(second.turnCounts).toMatchObject({ stadiumsPlayed: 2, sameNameStadiums: 1 })
+    expect(second.players[0].stadium?.uid).toBe(hand[1])
+    expect(uids(second.players[0].discard)).toEqual([hand[0]])
+    expect(second.players[0].turnCounts).toMatchObject({ stadiumsPlayed: 2, sameNameStadiums: 1 })
     expect(lastLog(second)).toBe('Played the Stadium Arena (Arena was discarded).')
     assertConservation(second)
   })
@@ -152,23 +152,23 @@ describe('PLAY_TRAINER', () => {
   it('leaves a Tool in the hand and only logs', () => {
     const { state, hand } = game('Cape')
     const after = reduce(state, { type: 'PLAY_TRAINER', uid: hand[0] })
-    expect(after.player).toBe(state.player)
-    expect(after.turnCounts).toBe(state.turnCounts)
+    expect(after.players[0]).toBe(state.players[0])
+    expect(after.players[0].turnCounts).toBe(state.players[0].turnCounts)
     expect(lastLog(after)).toBe('Cape is a Pokémon Tool: attach it to a Pokémon instead.')
   })
 
   it('discards a Trainer with an unknown type without counting anything', () => {
     const { state, hand } = game('Ball')
-    const card = state.player.hand[0]
-    const odd: GameState = { ...state, player: { ...state.player, hand: [{ ...card, card: { ...card.card, trainerType: undefined } }] } }
+    const card = state.players[0].hand[0]
+    const odd: GameState = patchPlayer(state, { hand: [{ ...card, card: { ...card.card, trainerType: undefined } }] })
     const after = reduce(odd, { type: 'PLAY_TRAINER', uid: hand[0] })
-    expect(uids(after.player.discard)).toEqual(hand)
-    expect(after.turnCounts).toEqual(state.turnCounts)
+    expect(uids(after.players[0].discard)).toEqual(hand)
+    expect(after.players[0].turnCounts).toEqual(state.players[0].turnCounts)
   })
 
   it('is a no-op (same reference) for a non-Trainer or a card that is not in the hand', () => {
     const { state, hand } = game('Seedling')
-    const trainerInDeck = state.player.deck.find((c) => c.card.category === 'Trainer')!.uid
+    const trainerInDeck = state.players[0].deck.find((c) => c.card.category === 'Trainer')!.uid
     expect(reduce(state, { type: 'PLAY_TRAINER', uid: hand[0] })).toBe(state)
     expect(reduce(state, { type: 'PLAY_TRAINER', uid: trainerInDeck })).toBe(state)
     expect(reduce(state, { type: 'PLAY_TRAINER', uid: 'nope#1' })).toBe(state)
@@ -195,12 +195,12 @@ describe('RETREAT', () => {
   it('swaps the Active Pokémon with the chosen Benched one, in the same Bench position', () => {
     const { ready, active, benchA, benchB, energy } = board()
     const after = reduce(ready, { type: 'RETREAT', benchTarget: benchA })
-    expect(after.player.active).toMatchObject({ id: 'p2' })
-    expect(topCard(after.player.active!).uid).toBe(benchA)
-    expect(after.player.bench.map((s) => topCard(s).uid)).toEqual([active, benchB])
-    expect(after.player.bench[0]).toMatchObject({ id: 'p1', damage: 20, condition: null, poisoned: false, burned: false })
-    expect(uids(after.player.bench[0].attached)).toEqual([energy])
-    expect(after.turnCounts.retreats).toBe(1)
+    expect(after.players[0].active).toMatchObject({ id: 'p2' })
+    expect(topCard(after.players[0].active!).uid).toBe(benchA)
+    expect(after.players[0].bench.map((s) => topCard(s).uid)).toEqual([active, benchB])
+    expect(after.players[0].bench[0]).toMatchObject({ id: 'p1', damage: 20, condition: null, poisoned: false, burned: false })
+    expect(uids(after.players[0].bench[0].attached)).toEqual([energy])
+    expect(after.players[0].turnCounts.retreats).toBe(1)
     expect(lastLog(after)).toBe('Retreated Seedling and sent out Pebble.')
     assertConservation(after)
   })
@@ -208,8 +208,8 @@ describe('RETREAT', () => {
   it('counts every retreat in a turn', () => {
     const { ready, active, benchA } = board()
     const after = run(ready, { type: 'RETREAT', benchTarget: benchA }, { type: 'RETREAT', benchTarget: active })
-    expect(topCard(after.player.active!).uid).toBe(active)
-    expect(after.turnCounts.retreats).toBe(2)
+    expect(topCard(after.players[0].active!).uid).toBe(active)
+    expect(after.players[0].turnCounts.retreats).toBe(2)
   })
 
   it('is a no-op (same reference) without an Active Pokémon, for an unknown target, or for the Active itself', () => {
@@ -226,9 +226,9 @@ describe('PROMOTE', () => {
     const { state, hand } = game('Seedling', 'Pebble', ENERGY)
     const before = run(state, { type: 'PLAY_TO_BENCH', uid: hand[0] }, { type: 'PLAY_TO_BENCH', uid: hand[1] }, { type: 'ATTACH', uid: hand[2], target: hand[1] }, { type: 'ADD_DAMAGE', target: hand[1], amount: 10 })
     const after = reduce(before, { type: 'PROMOTE', benchTarget: hand[1] })
-    expect(after.player.active).toBe(before.player.bench[1])
-    expect(after.player.bench.map((s) => s.id)).toEqual(['p1'])
-    expect(after.turnCounts.retreats).toBe(0)
+    expect(after.players[0].active).toBe(before.players[0].bench[1])
+    expect(after.players[0].bench.map((s) => s.id)).toEqual(['p1'])
+    expect(after.players[0].turnCounts.retreats).toBe(0)
     expect(lastLog(after)).toBe('Promoted Pebble to the Active Spot.')
   })
 
@@ -255,8 +255,8 @@ describe('KNOCK_OUT', () => {
       { type: 'ATTACH', uid: e3, target: basic },
     )
     const after = reduce(before, { type: 'KNOCK_OUT', target: stage1 })
-    expect(after.player.active).toBeNull()
-    expect(uids(after.player.discard)).toEqual([basic, stage1, tool, e1, e2, e3])
+    expect(after.players[0].active).toBeNull()
+    expect(uids(after.players[0].discard)).toEqual([basic, stage1, tool, e1, e2, e3])
     expect(lastLog(after)).toBe('Sprout was Knocked Out (6 cards discarded).')
     assertConservation(after)
   })
@@ -265,17 +265,17 @@ describe('KNOCK_OUT', () => {
     const { state, hand } = game('Seedling', 'Pebble')
     const before = run(state, { type: 'MOVE', uid: hand[0], to: 'active' }, { type: 'PLAY_TO_BENCH', uid: hand[1] })
     const after = reduce(before, { type: 'KNOCK_OUT', target: 'p1' })
-    expect(after.player.active).toBeNull()
-    expect(after.player.bench).toBe(before.player.bench)
-    expect(after.player.prizes).toBe(before.player.prizes)
-    expect(after.prizesTaken).toBe(0)
+    expect(after.players[0].active).toBeNull()
+    expect(after.players[0].bench).toBe(before.players[0].bench)
+    expect(after.players[0].prizes).toBe(before.players[0].prizes)
+    expect(after.players[0].prizesTaken).toBe(0)
   })
 
   it('removes a Benched Pokémon and keeps the others', () => {
     const { state, hand } = game('Seedling', 'Pebble')
     const before = run(state, { type: 'PLAY_TO_BENCH', uid: hand[0] }, { type: 'PLAY_TO_BENCH', uid: hand[1] })
     const after = reduce(before, { type: 'KNOCK_OUT', target: hand[0] })
-    expect(after.player.bench.map((s) => s.id)).toEqual(['p2'])
+    expect(after.players[0].bench.map((s) => s.id)).toEqual(['p2'])
     expect(reduce(before, { type: 'KNOCK_OUT', target: 'nope#1' })).toBe(before)
   })
 })
@@ -287,7 +287,7 @@ describe('targets', () => {
     const before = run(state, { type: 'PLAY_TO_BENCH', uid: basic }, { type: 'EVOLVE', uid: stage1, target: 'p1' }, { type: 'ATTACH', uid: energy, target: stage1 })
     for (const ref of ['p1', basic, stage1, energy]) {
       expect(findInPlay(before, ref)?.id).toBe('p1')
-      expect(reduce(before, { type: 'ADD_DAMAGE', target: ref, amount: 10 }).player.bench[0].damage).toBe(10)
+      expect(reduce(before, { type: 'ADD_DAMAGE', target: ref, amount: 10 }).players[0].bench[0].damage).toBe(10)
     }
   })
 })
@@ -298,10 +298,10 @@ describe('MOVE on a Pokémon in play', () => {
     const [basic, stage1, energy] = hand
     const before = run(state, { type: 'PLAY_TO_BENCH', uid: basic }, { type: 'EVOLVE', uid: stage1, target: basic }, { type: 'ATTACH', uid: energy, target: basic }, { type: 'ADD_DAMAGE', target: basic, amount: 40 })
     const after = reduce(before, { type: 'MOVE', uid: basic, to: 'hand' })
-    expect(after.player.bench).toHaveLength(1)
-    expect(after.player.bench[0]).toMatchObject({ id: 'p1', damage: 40 })
-    expect(uids(after.player.bench[0].stack)).toEqual([stage1])
-    expect(uids(after.player.bench[0].attached)).toEqual([energy])
+    expect(after.players[0].bench).toHaveLength(1)
+    expect(after.players[0].bench[0]).toMatchObject({ id: 'p1', damage: 40 })
+    expect(uids(after.players[0].bench[0].stack)).toEqual([stage1])
+    expect(uids(after.players[0].bench[0].attached)).toEqual([energy])
     expect(locate(after, basic)?.zone).toBe('hand')
     assertConservation(after)
   })
@@ -310,17 +310,17 @@ describe('MOVE on a Pokémon in play', () => {
     const { state, hand } = game('Seedling', 'Sprout')
     const before = run(state, { type: 'MOVE', uid: hand[0], to: 'active' }, { type: 'EVOLVE', uid: hand[1], target: 'p1' })
     const after = reduce(before, { type: 'MOVE', uid: hand[1], to: 'hand' })
-    expect(after.player.active?.id).toBe('p1')
-    expect(topCard(after.player.active!).uid).toBe(hand[0])
+    expect(after.players[0].active?.id).toBe('p1')
+    expect(topCard(after.players[0].active!).uid).toBe(hand[0])
   })
 
   it('moving an attached card to the discard pile pays a cost without touching the Pokémon', () => {
     const { state, hand } = game('Seedling', ENERGY)
     const before = run(state, { type: 'MOVE', uid: hand[0], to: 'active' }, { type: 'ATTACH', uid: hand[1], target: 'p1' })
     const after = reduce(before, { type: 'MOVE', uid: hand[1], to: 'discard' })
-    expect(after.player.active?.attached).toEqual([])
-    expect(uids(after.player.active!.stack)).toEqual([hand[0]])
-    expect(uids(after.player.discard)).toEqual([hand[1]])
+    expect(after.players[0].active?.attached).toEqual([])
+    expect(uids(after.players[0].active!.stack)).toEqual([hand[0]])
+    expect(uids(after.players[0].discard)).toEqual([hand[1]])
   })
 })
 
@@ -332,13 +332,13 @@ describe('ADD_DAMAGE', () => {
 
   it('adds and heals in multiples of 10', () => {
     const after = run(board(), { type: 'ADD_DAMAGE', target: 'p1', amount: 50 }, { type: 'ADD_DAMAGE', target: 'p1', amount: -20 })
-    expect(after.player.active?.damage).toBe(30)
+    expect(after.players[0].active?.damage).toBe(30)
     expect(lastLog(after)).toBe('Healed 20 damage from Seedling (30 left).')
   })
 
   it('clamps at 0', () => {
     const after = run(board(), { type: 'ADD_DAMAGE', target: 'p1', amount: 20 }, { type: 'ADD_DAMAGE', target: 'p1', amount: -50 })
-    expect(after.player.active?.damage).toBe(0)
+    expect(after.players[0].active?.damage).toBe(0)
     expect(lastLog(after)).toBe('Healed 20 damage from Seedling (0 left).')
   })
 
@@ -357,12 +357,12 @@ describe('conditions', () => {
 
   it('SET_CONDITION replaces the previous condition and can clear it', () => {
     const asleep = reduce(board(), { type: 'SET_CONDITION', target: 'p1', condition: 'asleep' })
-    expect(asleep.player.active?.condition).toBe('asleep')
+    expect(asleep.players[0].active?.condition).toBe('asleep')
     expect(lastLog(asleep)).toBe('Seedling is now Asleep.')
     const paralyzed = reduce(asleep, { type: 'SET_CONDITION', target: 'p1', condition: 'paralyzed' })
-    expect(paralyzed.player.active?.condition).toBe('paralyzed')
+    expect(paralyzed.players[0].active?.condition).toBe('paralyzed')
     const cleared = reduce(paralyzed, { type: 'SET_CONDITION', target: 'p1', condition: null })
-    expect(cleared.player.active?.condition).toBeNull()
+    expect(cleared.players[0].active?.condition).toBeNull()
     expect(lastLog(cleared)).toBe('Seedling is no longer Paralyzed.')
   })
 
@@ -376,10 +376,10 @@ describe('conditions', () => {
 
   it('poison and burn toggle independently of the condition', () => {
     const state = run(board(), { type: 'SET_CONDITION', target: 'p1', condition: 'confused' }, { type: 'TOGGLE_POISON', target: 'p1' }, { type: 'TOGGLE_BURN', target: 'p1' })
-    expect(state.player.active).toMatchObject({ condition: 'confused', poisoned: true, burned: true })
+    expect(state.players[0].active).toMatchObject({ condition: 'confused', poisoned: true, burned: true })
     expect(lastLog(state)).toBe('Seedling is now Burned.')
     const after = reduce(state, { type: 'TOGGLE_POISON', target: 'p1' })
-    expect(after.player.active).toMatchObject({ condition: 'confused', poisoned: false, burned: true })
+    expect(after.players[0].active).toMatchObject({ condition: 'confused', poisoned: false, burned: true })
     expect(lastLog(after)).toBe('Seedling is no longer Poisoned.')
     expect(reduce(state, { type: 'TOGGLE_BURN', target: 'p9' })).toBe(state)
   })
@@ -414,7 +414,7 @@ describe('a short game', () => {
     }
     const a = play()
     expect(a).toEqual(play())
-    expect(topCard(a.player.active!).card.name).toBe('Pebble')
-    expect(a.player.discard).toHaveLength(4)
+    expect(topCard(a.players[0].active!).card.name).toBe('Pebble')
+    expect(a.players[0].discard).toHaveLength(4)
   })
 })

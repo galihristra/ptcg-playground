@@ -1,12 +1,12 @@
 // Handlers for the board: Pokémon in play, attachments, Trainers, and damage / condition markers.
 // Same convention as zones.ts: an invalid action returns the same state reference.
 // Nothing here enforces the rules of the game (that is what warnings are for); it only keeps the
-// board consistent.
+// board consistent. Cards never cross sides: a card can only evolve or attach to its owner's Pokémon.
 
 import { normalizeName } from '../../legality'
-import { findInPlay, locate, topCard } from '../selectors'
+import { findSlot, locate, stadiumInPlay, topCard } from '../selectors'
 import type { Action, GameState, PokemonInPlay, SpecialCondition } from '../types'
-import { appendLog, placeCard, plural, takeCard, updateSlot, withPlayer } from './helpers'
+import { appendLog, placeCard, plural, takeCard, updateSlot, withCounts, withPlayer } from './helpers'
 
 type Of<T extends Action['type']> = Extract<Action, { type: T }>
 
@@ -16,10 +16,11 @@ const clearConditions = (slot: PokemonInPlay): PokemonInPlay => ({ ...slot, cond
 
 /** Hand -> a new Benched Pokémon. */
 export function playToBench(state: GameState, action: Of<'PLAY_TO_BENCH'>): GameState {
-  if (locate(state, action.uid)?.zone !== 'hand') return state
+  const from = locate(state, action.uid)
+  if (from?.zone !== 'hand') return state
   const taken = takeCard(state, action.uid)
   if (!taken) return state
-  return appendLog(placeCard(taken.state, taken.card, 'bench').state, `Played ${taken.card.card.name} to the Bench.`)
+  return appendLog(placeCard(taken.state, from.owner, taken.card, 'bench').state, `Played ${taken.card.card.name} to the Bench.`, from.owner)
 }
 
 /**
@@ -28,126 +29,142 @@ export function playToBench(state: GameState, action: Of<'PLAY_TO_BENCH'>): Game
  * `evolveFrom` is not checked here: a mismatch is a warning, not an error.
  */
 export function evolve(state: GameState, action: Of<'EVOLVE'>): GameState {
-  const target = findInPlay(state, action.target)
+  const target = findSlot(state, action.target)
   const from = locate(state, action.uid)
-  if (!target || !from || from.slotId === target.id) return state
+  if (!target || !from || from.slotId === target.slot.id || from.owner !== target.owner) return state
   const taken = takeCard(state, action.uid)
   if (!taken) return state
-  const next = updateSlot(taken.state, target.id, (slot) => ({
+  const next = updateSlot(taken.state, target.slot.id, (slot) => ({
     ...clearConditions(slot),
     stack: [...slot.stack, taken.card],
     evolvedOnTurn: state.turn,
     evolutionsOnTurn: slot.evolvedOnTurn === state.turn ? slot.evolutionsOnTurn + 1 : 1,
   }))
-  return appendLog(next, withNotes(`Evolved ${nameOf(target)} into ${taken.card.card.name}`, taken.notes))
+  return appendLog(next, withNotes(`Evolved ${nameOf(target.slot)} into ${taken.card.card.name}`, taken.notes), target.owner)
 }
 
-/** Attaches a card (Energy or Tool) from any zone to a Pokémon in play. Only an Energy from the hand counts as the turn's attachment. */
+/** Attaches a card (Energy or Tool) from any zone to one of its owner's Pokémon. Only an Energy from the hand counts as the turn's attachment. */
 export function attach(state: GameState, action: Of<'ATTACH'>): GameState {
-  const target = findInPlay(state, action.target)
+  const target = findSlot(state, action.target)
   const from = locate(state, action.uid)
-  if (!target || !from || from.slotId === target.id) return state
+  if (!target || !from || from.slotId === target.slot.id || from.owner !== target.owner) return state
   const taken = takeCard(state, action.uid)
   if (!taken) return state
-  let next = updateSlot(taken.state, target.id, (slot) => ({ ...slot, attached: [...slot.attached, taken.card] }))
+  let next = updateSlot(taken.state, target.slot.id, (slot) => ({ ...slot, attached: [...slot.attached, taken.card] }))
   if (from.zone === 'hand' && taken.card.card.category === 'Energy') {
-    next = { ...next, turnCounts: { ...next.turnCounts, energyAttached: next.turnCounts.energyAttached + 1 } }
+    next = withCounts(next, from.owner, (t) => ({ ...t, energyAttached: t.energyAttached + 1 }))
   }
-  return appendLog(next, withNotes(`Attached ${taken.card.card.name} to ${nameOf(target)}`, taken.notes))
+  return appendLog(next, withNotes(`Attached ${taken.card.card.name} to ${nameOf(target.slot)}`, taken.notes), from.owner)
 }
 
 /**
  * Plays a Trainer card from the hand. Supporters and Items go to the discard pile, a Stadium goes
- * to the Stadium spot (replacing the one in play). A Tool needs a target, so it is left in the
- * hand with a log line. A Trainer with an unknown type is discarded without counting anything.
+ * to the Stadium spot (replacing the one in play, on either side). A Tool needs a target, so it is
+ * left in the hand with a log line. A Trainer with an unknown type is discarded without counting anything.
  */
 export function playTrainer(state: GameState, action: Of<'PLAY_TRAINER'>): GameState {
   const from = locate(state, action.uid)
   if (!from || from.zone !== 'hand' || from.card.card.category !== 'Trainer') return state
+  const { owner } = from
   const { name, trainerType } = from.card.card
-  if (trainerType === 'Tool') return appendLog(state, `${name} is a Pokémon Tool: attach it to a Pokémon instead.`)
+  if (trainerType === 'Tool') return appendLog(state, `${name} is a Pokémon Tool: attach it to a Pokémon instead.`, owner)
 
   const taken = takeCard(state, action.uid)
   if (!taken) return state
-  const counts = taken.state.turnCounts
   if (trainerType === 'Stadium') {
-    const old = state.player.stadium
-    const sameName = old !== null && normalizeName(old.card.name) === normalizeName(name)
-    const placed = placeCard(taken.state, taken.card, 'stadium')
-    const next = {
-      ...placed.state,
-      turnCounts: { ...counts, stadiumsPlayed: counts.stadiumsPlayed + 1, sameNameStadiums: counts.sameNameStadiums + (sameName ? 1 : 0) },
-    }
-    return appendLog(next, withNotes(`Played the Stadium ${name}`, placed.notes))
+    const old = stadiumInPlay(state)
+    const sameName = old !== null && normalizeName(old.card.card.name) === normalizeName(name)
+    const placed = placeCard(taken.state, owner, taken.card, 'stadium')
+    const next = withCounts(placed.state, owner, (t) => ({ ...t, stadiumsPlayed: t.stadiumsPlayed + 1, sameNameStadiums: t.sameNameStadiums + (sameName ? 1 : 0) }))
+    return appendLog(next, withNotes(`Played the Stadium ${name}`, placed.notes), owner)
   }
-  const discarded = placeCard(taken.state, taken.card, 'discard').state
+  const discarded = placeCard(taken.state, owner, taken.card, 'discard').state
   if (trainerType === 'Supporter') {
-    return appendLog({ ...discarded, turnCounts: { ...counts, supportersPlayed: counts.supportersPlayed + 1 } }, `Played the Supporter ${name}.`)
+    return appendLog(withCounts(discarded, owner, (t) => ({ ...t, supportersPlayed: t.supportersPlayed + 1 })), `Played the Supporter ${name}.`, owner)
   }
-  return appendLog(discarded, `Played ${name}.`)
+  return appendLog(discarded, `Played ${name}.`, owner)
+}
+
+/** Swaps the Active Pokémon with one of the same player's Benched Pokémon, which takes over its Bench position. */
+function swapActive(state: GameState, benchTarget: string): { state: GameState; owner: number; out: PokemonInPlay; into: PokemonInPlay } | null {
+  const target = findSlot(state, benchTarget)
+  if (!target) return null
+  const { active, bench } = state.players[target.owner]
+  if (!active || target.slot.id === active.id) return null
+  const next = withPlayer(state, target.owner, { active: target.slot, bench: bench.map((slot) => (slot.id === target.slot.id ? clearConditions(active) : slot)) })
+  return { state: next, owner: target.owner, out: active, into: target.slot }
 }
 
 /**
- * Swaps the Active Pokémon with a Benched one, which takes over the same Bench position. The
- * retreating Pokémon loses its Special Conditions. Energy is not discarded: the player pays the
- * Retreat Cost by moving cards.
+ * Retreats: the Active Pokémon swaps with a Benched one and loses its Special Conditions. Energy is
+ * not discarded: the player pays the Retreat Cost by moving cards. Counts as the turn's retreat.
  */
 export function retreat(state: GameState, action: Of<'RETREAT'>): GameState {
-  const { active, bench } = state.player
-  const target = findInPlay(state, action.benchTarget)
-  if (!active || !target || target.id === active.id) return state
-  const next = withPlayer(state, { active: target, bench: bench.map((slot) => (slot.id === target.id ? clearConditions(active) : slot)) })
-  return appendLog(
-    { ...next, turnCounts: { ...next.turnCounts, retreats: next.turnCounts.retreats + 1 } },
-    `Retreated ${nameOf(active)} and sent out ${nameOf(target)}.`,
-  )
+  const swapped = swapActive(state, action.benchTarget)
+  if (!swapped) return state
+  const next = withCounts(swapped.state, swapped.owner, (t) => ({ ...t, retreats: t.retreats + 1 }))
+  return appendLog(next, `Retreated ${nameOf(swapped.out)} and sent out ${nameOf(swapped.into)}.`, swapped.owner)
 }
 
-/** Moves a Benched Pokémon into an empty Active Spot, e.g. after a Knock Out. */
+/** The same swap as a retreat, caused by a card effect (Switch, Boss's Orders), so it is not counted. */
+export function switchActive(state: GameState, action: Of<'SWITCH'>): GameState {
+  const swapped = swapActive(state, action.benchTarget)
+  if (!swapped) return state
+  return appendLog(swapped.state, `Switched ${nameOf(swapped.out)} with ${nameOf(swapped.into)}.`, swapped.owner)
+}
+
+/** Moves a Benched Pokémon into its owner's empty Active Spot, e.g. after a Knock Out. */
 export function promote(state: GameState, action: Of<'PROMOTE'>): GameState {
-  const { active, bench } = state.player
-  const target = findInPlay(state, action.benchTarget)
-  if (active || !target) return state
-  const next = withPlayer(state, { active: target, bench: bench.filter((slot) => slot.id !== target.id) })
-  return appendLog(next, `Promoted ${nameOf(target)} to the Active Spot.`)
+  const target = findSlot(state, action.benchTarget)
+  if (!target) return state
+  const { active, bench } = state.players[target.owner]
+  if (active) return state
+  const next = withPlayer(state, target.owner, { active: target.slot, bench: bench.filter((slot) => slot.id !== target.slot.id) })
+  return appendLog(next, `Promoted ${nameOf(target.slot)} to the Active Spot.`, target.owner)
 }
 
-/** Sends the whole Pokémon (every card in the stack, then every attachment) to the discard pile. Prizes and promotion stay with the player. */
+/**
+ * Sends the whole Pokémon (every card in the stack, then every attachment) to its owner's discard
+ * pile. Prizes and promotion are left to the players.
+ */
 export function knockOut(state: GameState, action: Of<'KNOCK_OUT'>): GameState {
-  const target = findInPlay(state, action.target)
+  const target = findSlot(state, action.target)
   if (!target) return state
-  const cards = [...target.stack, ...target.attached]
-  const removed = updateSlot(state, target.id, () => null)
-  const next = withPlayer(removed, { discard: [...removed.player.discard, ...cards] })
-  return appendLog(next, `${nameOf(target)} was Knocked Out (${plural(cards.length, 'card')} discarded).`)
+  const cards = [...target.slot.stack, ...target.slot.attached]
+  const removed = updateSlot(state, target.slot.id, () => null)
+  const next = withPlayer(removed, target.owner, { discard: [...removed.players[target.owner].discard, ...cards] })
+  return appendLog(next, `${nameOf(target.slot)} was Knocked Out (${plural(cards.length, 'card')} discarded).`, target.owner)
 }
 
 /** Adds damage in multiples of 10; a negative amount heals. Damage never goes below 0. */
 export function addDamage(state: GameState, action: Of<'ADD_DAMAGE'>): GameState {
-  const target = findInPlay(state, action.target)
+  const target = findSlot(state, action.target)
   if (!target || !Number.isInteger(action.amount) || action.amount === 0 || action.amount % 10 !== 0) return state
-  const damage = Math.max(0, target.damage + action.amount)
-  if (damage === target.damage) return state
-  const next = updateSlot(state, target.id, (slot) => ({ ...slot, damage }))
-  const change = damage - target.damage
-  return appendLog(next, change > 0 ? `${nameOf(target)} took ${change} damage (${damage} total).` : `Healed ${-change} damage from ${nameOf(target)} (${damage} left).`)
+  const damage = Math.max(0, target.slot.damage + action.amount)
+  if (damage === target.slot.damage) return state
+  const next = updateSlot(state, target.slot.id, (slot) => ({ ...slot, damage }))
+  const change = damage - target.slot.damage
+  const name = nameOf(target.slot)
+  return appendLog(next, change > 0 ? `${name} took ${change} damage (${damage} total).` : `Healed ${-change} damage from ${name} (${damage} left).`, target.owner)
 }
 
 export function setCondition(state: GameState, action: Of<'SET_CONDITION'>): GameState {
-  const target = findInPlay(state, action.target)
-  if (!target || target.condition === action.condition) return state
-  const next = updateSlot(state, target.id, (slot) => ({ ...slot, condition: action.condition }))
+  const target = findSlot(state, action.target)
+  if (!target || target.slot.condition === action.condition) return state
+  const next = updateSlot(state, target.slot.id, (slot) => ({ ...slot, condition: action.condition }))
   const label = (c: SpecialCondition) => `${c[0].toUpperCase()}${c.slice(1)}`
-  if (action.condition !== null) return appendLog(next, `${nameOf(target)} is now ${label(action.condition)}.`)
-  return appendLog(next, `${nameOf(target)} is no longer ${target.condition ? label(target.condition) : 'affected'}.`)
+  const name = nameOf(target.slot)
+  if (action.condition !== null) return appendLog(next, `${name} is now ${label(action.condition)}.`, target.owner)
+  return appendLog(next, `${name} is no longer ${target.slot.condition ? label(target.slot.condition) : 'affected'}.`, target.owner)
 }
 
 function toggleMarker(state: GameState, ref: string, key: 'poisoned' | 'burned'): GameState {
-  const target = findInPlay(state, ref)
+  const target = findSlot(state, ref)
   if (!target) return state
-  const next = updateSlot(state, target.id, (slot) => ({ ...slot, [key]: !slot[key] }))
+  const next = updateSlot(state, target.slot.id, (slot) => ({ ...slot, [key]: !slot[key] }))
   const label = key === 'poisoned' ? 'Poisoned' : 'Burned'
-  return appendLog(next, target[key] ? `${nameOf(target)} is no longer ${label}.` : `${nameOf(target)} is now ${label}.`)
+  const name = nameOf(target.slot)
+  return appendLog(next, target.slot[key] ? `${name} is no longer ${label}.` : `${name} is now ${label}.`, target.owner)
 }
 
 export const togglePoison = (state: GameState, action: Of<'TOGGLE_POISON'>) => toggleMarker(state, action.target, 'poisoned')

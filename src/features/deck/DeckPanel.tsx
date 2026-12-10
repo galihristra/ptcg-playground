@@ -8,6 +8,7 @@ import { useActiveDeck, useDeckStore } from '../../store/deckStore'
 import { usePlaytestStore } from '../../store/playtestStore'
 import { useUiStore } from '../../store/uiStore'
 import { ImportExportDialog } from '../import-export/ImportExportDialog'
+import { VersusDialog } from '../playtest/VersusDialog'
 import { useValidationContext } from '../useStandardData'
 import { useDeckActions, useDeckEntries } from './useDeckActions'
 
@@ -27,7 +28,7 @@ export function DeckPanel() {
   const ctx = useValidationContext()
   const { addById, removeById } = useDeckActions()
   const openCard = useUiStore((s) => s.openCard)
-  const [dialog, setDialog] = useState<'import' | 'export' | null>(null)
+  const [dialog, setDialog] = useState<'import' | 'export' | 'versus' | null>(null)
   const [starting, setStarting] = useState(false)
 
   const result = useMemo(() => validateDeck(entries, ctx), [entries, ctx])
@@ -41,7 +42,7 @@ export function DeckPanel() {
     try {
       const fresh = await refreshCards(entries, getCard)
       if (fresh.refreshed.length > 0) useDeckStore.getState().refreshCards(fresh.refreshed)
-      usePlaytestStore.getState().start(fresh.entries)
+      usePlaytestStore.getState().start(fresh.entries, undefined, deck.name || 'Untitled')
       useUiStore.getState().setView('playtest')
     } finally {
       setStarting(false)
@@ -93,6 +94,9 @@ export function DeckPanel() {
             onClick={() => void startPlaytest()}
           >
             {starting ? 'Loading…' : 'Playtest'}
+          </button>
+          <button type="button" className={smallBtn} title="Play this deck against another saved deck, taking both sides" onClick={() => setDialog('versus')}>
+            Versus…
           </button>
           <button type="button" className={smallBtn} onClick={() => setDialog('import')}>
             Import
@@ -189,7 +193,8 @@ export function DeckPanel() {
         )}
       </div>
 
-      {dialog && <ImportExportDialog initialMode={dialog} onClose={() => setDialog(null)} />}
+      {dialog === 'versus' && <VersusDialog onClose={() => setDialog(null)} />}
+      {(dialog === 'import' || dialog === 'export') && <ImportExportDialog initialMode={dialog} onClose={() => setDialog(null)} />}
     </section>
   )
 }

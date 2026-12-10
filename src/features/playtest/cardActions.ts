@@ -1,6 +1,6 @@
 // What the player can do with the selected card, as plain data. Pure, so it can be tested without React.
 
-import { allPokemonInPlay, locate, topCard, findInPlay } from '../../lib/playtest/selectors'
+import { allPokemonInPlay, findInPlay, locate, topCard } from '../../lib/playtest/selectors'
 import type { Action, GameState, SpecialCondition } from '../../lib/playtest/types'
 import { isBasicPokemon } from '../../lib/types'
 
@@ -19,10 +19,17 @@ const CONDITIONS: { value: SpecialCondition; label: string }[] = [
   { value: 'paralyzed', label: 'Paralyzed' },
 ]
 
-export function actionsFor(game: GameState, uid: string): CardAction[] {
+/**
+ * Every action works on the owner's side. For a Pokémon in play on the other side (in versus), the
+ * markers and Knock Out are what an attack needs, and "Switch to Active" is what Boss's Orders does.
+ * `viewer` is the player using the screen; it defaults to the card's owner.
+ */
+export function actionsFor(game: GameState, uid: string, viewer?: number): CardAction[] {
   const loc = locate(game, uid)
   if (!loc) return []
   const { card } = loc.card
+  const player = game.players[loc.owner]
+  const isOpponent = viewer !== undefined && viewer !== loc.owner
   const out: CardAction[] = []
   const move = (label: string, to: 'hand' | 'discard' | 'deck', position?: 'top' | 'bottom', tone?: CardAction['tone']) =>
     out.push({ label, tone, run: { type: 'MOVE', uid, to, ...(position ? { position } : {}) } })
@@ -32,7 +39,12 @@ export function actionsFor(game: GameState, uid: string): CardAction[] {
     const slot = findInPlay(game, uid)
     if (!slot || topCard(slot).uid !== uid) return []
     if (loc.zone === 'bench') {
-      out.push(game.player.active ? { label: 'Switch with Active', tone: 'primary', run: { type: 'RETREAT', benchTarget: slot.id } } : { label: 'Promote to Active', tone: 'primary', run: { type: 'PROMOTE', benchTarget: slot.id } })
+      if (!player.active) out.push({ label: 'Promote to Active', tone: 'primary', run: { type: 'PROMOTE', benchTarget: slot.id } })
+      else if (isOpponent) out.push({ label: 'Switch to Active (card effect)', tone: 'primary', run: { type: 'SWITCH', benchTarget: slot.id } })
+      else {
+        out.push({ label: 'Switch with Active', tone: 'primary', run: { type: 'RETREAT', benchTarget: slot.id } })
+        out.push({ label: 'Switch (card effect, not a retreat)', run: { type: 'SWITCH', benchTarget: slot.id } })
+      }
     }
     for (const amount of [10, 50, 100]) out.push({ label: `+${amount}`, run: { type: 'ADD_DAMAGE', target: slot.id, amount } })
     if (slot.damage > 0) out.push({ label: '−10', run: { type: 'ADD_DAMAGE', target: slot.id, amount: -10 } })
@@ -58,11 +70,11 @@ export function actionsFor(game: GameState, uid: string): CardAction[] {
 
   // A loose card in the hand, deck, discard pile, Lost Zone or Stadium spot.
   const inHand = loc.zone === 'hand'
-  const anyInPlay = game.player.active !== null || game.player.bench.length > 0
+  const anyInPlay = player.active !== null || player.bench.length > 0
   if (card.category === 'Pokemon') {
     if (isBasicPokemon(card) || !inHand) {
-      if (!game.player.active) out.push({ label: 'To Active Spot', tone: 'primary', run: { type: 'MOVE', uid, to: 'active' } })
-      out.push({ label: 'To Bench', tone: game.player.active ? 'primary' : undefined, run: inHand ? { type: 'PLAY_TO_BENCH', uid } : { type: 'MOVE', uid, to: 'bench' } })
+      if (!player.active) out.push({ label: 'To Active Spot', tone: 'primary', run: { type: 'MOVE', uid, to: 'active' } })
+      out.push({ label: 'To Bench', tone: player.active ? 'primary' : undefined, run: inHand ? { type: 'PLAY_TO_BENCH', uid } : { type: 'MOVE', uid, to: 'bench' } })
     }
     if (!isBasicPokemon(card) && anyInPlay) out.push({ label: 'Evolve a Pokémon…', tone: 'primary', pick: 'EVOLVE' })
   } else if (card.category === 'Energy' || card.trainerType === 'Tool') {
@@ -88,7 +100,7 @@ export function defaultAction(game: GameState, uid: string): CardAction | null {
   const action = actionsFor(game, uid).find((a) => a.tone === 'primary')
   if (!action) return null
   if ('run' in action) return action
-  const inPlay = allPokemonInPlay(game)
+  const inPlay = allPokemonInPlay(game, loc.owner)
   const { evolveFrom } = loc.card.card
   const targets = action.pick === 'EVOLVE' && evolveFrom ? inPlay.filter((slot) => topCard(slot).card.name === evolveFrom) : inPlay
   if (targets.length !== 1) return action

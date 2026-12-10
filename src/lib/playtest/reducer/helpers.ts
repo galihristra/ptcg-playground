@@ -1,7 +1,7 @@
 // Small immutable building blocks shared by the reducer's handlers.
 
-import { isPileZone, locate, type CardLocation } from '../selectors'
-import type { CardInstance, GameState, PlayerState, PokemonInPlay, Zone } from '../types'
+import { findSlot, isPileZone, locate, type CardLocation } from '../selectors'
+import type { CardInstance, GameState, PlayerState, PokemonInPlay, TurnCounts, Zone } from '../types'
 
 export const ZONE_LABEL: Record<Zone, string> = {
   deck: 'the deck',
@@ -16,26 +16,36 @@ export const ZONE_LABEL: Record<Zone, string> = {
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-export function appendLog(state: GameState, text: string): GameState {
+/** Adds a log line. In versus, `player` tags the line with the player it is about. */
+export function appendLog(state: GameState, text: string, player?: number): GameState {
   const last = state.log[state.log.length - 1]
-  return { ...state, log: [...state.log, { n: (last?.n ?? 0) + 1, text }] }
+  const tag = state.mode === 'versus' && player !== undefined ? { player } : {}
+  return { ...state, log: [...state.log, { n: (last?.n ?? 0) + 1, text, ...tag }] }
 }
 
-export function withPlayer(state: GameState, patch: Partial<PlayerState>): GameState {
-  return { ...state, player: { ...state.player, ...patch } }
+export function withPlayer(state: GameState, player: number, patch: Partial<PlayerState>): GameState {
+  return { ...state, players: state.players.map((p, i) => (i === player ? { ...p, ...patch } : p)) }
 }
 
-/** Applies `fn` to the Pokémon in play with this slot id. Returning null removes the slot. */
+export function withCounts(state: GameState, player: number, fn: (t: TurnCounts) => TurnCounts): GameState {
+  return withPlayer(state, player, { turnCounts: fn(state.players[player].turnCounts) })
+}
+
+export const isPlayer = (state: GameState, player: unknown): player is number =>
+  Number.isInteger(player) && (player as number) >= 0 && (player as number) < state.players.length
+
+/** Applies `fn` to the Pokémon in play with this slot id, on whichever side it is. Returning null removes the slot. */
 export function updateSlot(state: GameState, slotId: string, fn: (slot: PokemonInPlay) => PokemonInPlay | null): GameState {
-  const { active, bench } = state.player
-  if (active?.id === slotId) return withPlayer(state, { active: fn(active) })
-  if (!bench.some((s) => s.id === slotId)) return state
+  const found = findSlot(state, slotId)
+  if (!found || found.slot.id !== slotId) return state
+  const { active, bench } = state.players[found.owner]
+  if (active?.id === slotId) return withPlayer(state, found.owner, { active: fn(active) })
   const next: PokemonInPlay[] = []
   for (const slot of bench) {
     const updated = slot.id === slotId ? fn(slot) : slot
     if (updated) next.push(updated)
   }
-  return withPlayer(state, { bench: next })
+  return withPlayer(state, found.owner, { bench: next })
 }
 
 export type Taken = {
@@ -54,14 +64,16 @@ export type Taken = {
 export function takeCard(state: GameState, uid: string): Taken | null {
   const from = locate(state, uid)
   if (!from) return null
+  const { owner } = from
+  const p = state.players[owner]
   const notes: string[] = []
   let next = state
 
   if (isPileZone(from.zone)) {
-    next = withPlayer(state, { [from.zone]: state.player[from.zone].filter((c) => c.uid !== uid) })
-    if (from.zone === 'prizes') next = { ...next, prizesTaken: next.prizesTaken + 1 }
+    next = withPlayer(state, owner, { [from.zone]: p[from.zone].filter((c) => c.uid !== uid) })
+    if (from.zone === 'prizes') next = withPlayer(next, owner, { prizesTaken: p.prizesTaken + 1 })
   } else if (from.zone === 'stadium') {
-    next = withPlayer(state, { stadium: null })
+    next = withPlayer(state, owner, { stadium: null })
   } else if (from.slotId) {
     let orphans: CardInstance[] = []
     next = updateSlot(state, from.slotId, (slot) => {
@@ -72,7 +84,7 @@ export function takeCard(state: GameState, uid: string): Taken | null {
       return null
     })
     if (orphans.length > 0) {
-      next = withPlayer(next, { discard: [...next.player.discard, ...orphans] })
+      next = withPlayer(next, owner, { discard: [...next.players[owner].discard, ...orphans] })
       notes.push(`${plural(orphans.length, 'attached card')} went to the discard pile`)
     }
   }
@@ -96,34 +108,39 @@ export function newSlot(state: GameState, card: CardInstance): { state: GameStat
 }
 
 /**
- * Puts a loose card into a zone. `position` only matters for the deck (default 'top'); other piles
- * append. A Stadium already in play is discarded. The caller must check the Active Spot is empty.
+ * Puts a loose card into one of its owner's zones. `position` only matters for the deck (default
+ * 'top'); other piles append. There is one Stadium spot on the table: a Stadium already in play,
+ * on either side, goes to its owner's discard pile. The caller must check the Active Spot is empty.
  */
 export function placeCard(
   state: GameState,
+  owner: number,
   card: CardInstance,
   to: Zone,
   position: 'top' | 'bottom' = 'top',
 ): { state: GameState; notes: string[] } {
-  const p = state.player
-  if (to === 'deck') return { state: withPlayer(state, { deck: position === 'bottom' ? [...p.deck, card] : [card, ...p.deck] }), notes: [] }
-  if (isPileZone(to)) return { state: withPlayer(state, { [to]: [...p[to], card] }), notes: [] }
+  const p = state.players[owner]
+  if (to === 'deck') return { state: withPlayer(state, owner, { deck: position === 'bottom' ? [...p.deck, card] : [card, ...p.deck] }), notes: [] }
+  if (isPileZone(to)) return { state: withPlayer(state, owner, { [to]: [...p[to], card] }), notes: [] }
   if (to === 'stadium') {
-    if (!p.stadium) return { state: withPlayer(state, { stadium: card }), notes: [] }
-    return {
-      state: withPlayer(state, { stadium: card, discard: [...p.discard, p.stadium] }),
-      notes: [`${p.stadium.card.name} was discarded`],
-    }
+    let next = state
+    const notes: string[] = []
+    state.players.forEach((other, i) => {
+      if (!other.stadium) return
+      next = withPlayer(next, i, { stadium: null, discard: [...next.players[i].discard, other.stadium] })
+      notes.push(`${other.stadium.card.name} was discarded`)
+    })
+    return { state: withPlayer(next, owner, { stadium: card }), notes }
   }
   const made = newSlot(state, card)
-  if (to === 'active') return { state: withPlayer(made.state, { active: made.slot }), notes: [] }
-  return { state: withPlayer(made.state, { bench: [...made.state.player.bench, made.slot] }), notes: [] }
+  if (to === 'active') return { state: withPlayer(made.state, owner, { active: made.slot }), notes: [] }
+  return { state: withPlayer(made.state, owner, { bench: [...made.state.players[owner].bench, made.slot] }), notes: [] }
 }
 
-/** Moves up to `count` cards from the top of the deck to the hand. */
-export function drawCards(state: GameState, count: number): { state: GameState; drawn: number } {
-  const drawn = Math.min(count, state.player.deck.length)
+/** Moves up to `count` cards from the top of the player's deck to their hand. */
+export function drawCards(state: GameState, player: number, count: number): { state: GameState; drawn: number } {
+  const { deck, hand } = state.players[player]
+  const drawn = Math.min(count, deck.length)
   if (drawn <= 0) return { state, drawn: 0 }
-  const { deck, hand } = state.player
-  return { state: withPlayer(state, { deck: deck.slice(drawn), hand: [...hand, ...deck.slice(0, drawn)] }), drawn }
+  return { state: withPlayer(state, player, { deck: deck.slice(drawn), hand: [...hand, ...deck.slice(0, drawn)] }), drawn }
 }

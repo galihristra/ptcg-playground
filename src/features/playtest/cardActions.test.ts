@@ -57,7 +57,7 @@ describe('actionsFor', () => {
   it('every offered action changes the game', () => {
     const { state, hand } = game('Seedling', 'Pebble', 'Sprout', 'Grass Energy', 'Research')
     const board = run(state, { type: 'MOVE', uid: hand[0], to: 'active' }, { type: 'PLAY_TO_BENCH', uid: hand[1] }, { type: 'ATTACH', uid: hand[3], target: 'p1' })
-    const uids = [...hand, board.player.deck[0].uid, board.player.prizes[0].uid]
+    const uids = [...hand, board.players[0].deck[0].uid, board.players[0].prizes[0].uid]
     for (const uid of uids) {
       for (const action of actionsFor(board, uid)) {
         if ('run' in action) expect(reduce(board, action.run), `${action.label} on ${uid}`).not.toBe(board)
@@ -72,7 +72,7 @@ describe('defaultAction', () => {
     expect(defaultAction(state, 'nope#1')).toBeNull()
     const placed = reduce(state, { type: 'MOVE', uid: hand[0], to: 'active' })
     expect(defaultAction(placed, hand[0])).toBeNull()
-    expect(defaultAction(state, state.player.deck[0].uid)).toBeNull()
+    expect(defaultAction(state, state.players[0].deck[0].uid)).toBeNull()
   })
 
   it('puts a Basic in the Active Spot when it is empty, otherwise on the Bench', () => {
@@ -95,7 +95,7 @@ describe('defaultAction', () => {
   it('attaches straight to the only Pokémon in play, and asks when there are several', () => {
     const { state, hand } = game('Seedling', 'Pebble', 'Grass Energy')
     const one = reduce(state, { type: 'MOVE', uid: hand[0], to: 'active' })
-    expect(defaultAction(one, hand[2])).toMatchObject({ run: { type: 'ATTACH', uid: hand[2], target: one.player.active!.id } })
+    expect(defaultAction(one, hand[2])).toMatchObject({ run: { type: 'ATTACH', uid: hand[2], target: one.players[0].active!.id } })
     const two = reduce(one, { type: 'PLAY_TO_BENCH', uid: hand[1] })
     expect(defaultAction(two, hand[2])).toMatchObject({ pick: 'ATTACH' })
   })
@@ -103,7 +103,7 @@ describe('defaultAction', () => {
   it('evolves the one Pokémon it evolves from, and asks when several or none match', () => {
     const { state, hand } = game('Seedling', 'Seedling', 'Pebble', 'Sprout')
     const a = run(state, { type: 'MOVE', uid: hand[0], to: 'active' }, { type: 'PLAY_TO_BENCH', uid: hand[2] })
-    expect(defaultAction(a, hand[3])).toMatchObject({ run: { type: 'EVOLVE', uid: hand[3], target: a.player.active!.id } })
+    expect(defaultAction(a, hand[3])).toMatchObject({ run: { type: 'EVOLVE', uid: hand[3], target: a.players[0].active!.id } })
     const b = reduce(a, { type: 'PLAY_TO_BENCH', uid: hand[1] })
     expect(defaultAction(b, hand[3])).toMatchObject({ pick: 'EVOLVE' })
     const c = run(state, { type: 'MOVE', uid: hand[2], to: 'active' }, { type: 'PLAY_TO_BENCH', uid: hand[0] }, { type: 'PLAY_TO_BENCH', uid: hand[1] })

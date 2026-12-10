@@ -1,7 +1,7 @@
 // Pure read helpers over GameState.
 
 import { isBasicPokemon } from '../types'
-import type { CardInstance, GameState, PokemonInPlay, Zone } from './types'
+import type { CardInstance, GameState, PlayerState, PokemonInPlay, Zone } from './types'
 
 /** Zones that are plain ordered piles of cards. */
 export const PILE_ZONES = ['deck', 'hand', 'prizes', 'discard', 'lostZone'] as const
@@ -12,6 +12,8 @@ export const ZONES: readonly Zone[] = [...PILE_ZONES, 'stadium', 'active', 'benc
 export const isPileZone = (zone: Zone): zone is PileZone => (PILE_ZONES as readonly Zone[]).includes(zone)
 
 export type CardLocation = {
+  /** Index of the player whose side the card is on. */
+  owner: number
   zone: Zone
   /** 'zone' for a loose card; 'stack' or 'attached' for a card that is part of a Pokémon in play. */
   where: 'zone' | 'stack' | 'attached'
@@ -20,38 +22,50 @@ export type CardLocation = {
   card: CardInstance
 }
 
-/** Active first, then the Bench in order. */
-export function allPokemonInPlay(state: GameState): PokemonInPlay[] {
-  const { active, bench } = state.player
-  return active ? [active, ...bench] : bench
+const pokemonOf = (p: PlayerState): PokemonInPlay[] => (p.active ? [p.active, ...p.bench] : p.bench)
+
+/** Active first, then the Bench in order. Without `player`, every player's Pokémon, player 0 first. */
+export function allPokemonInPlay(state: GameState, player?: number): PokemonInPlay[] {
+  if (player !== undefined) return state.players[player] ? pokemonOf(state.players[player]) : []
+  return state.players.flatMap(pokemonOf)
 }
 
 /** Where a card currently is, or null for an unknown uid. */
 export function locate(state: GameState, uid: string): CardLocation | null {
-  const p = state.player
-  for (const zone of PILE_ZONES) {
-    const card = p[zone].find((c) => c.uid === uid)
-    if (card) return { zone, where: 'zone', card }
+  for (let owner = 0; owner < state.players.length; owner++) {
+    const p = state.players[owner]
+    for (const zone of PILE_ZONES) {
+      const card = p[zone].find((c) => c.uid === uid)
+      if (card) return { owner, zone, where: 'zone', card }
+    }
+    if (p.stadium?.uid === uid) return { owner, zone: 'stadium', where: 'zone', card: p.stadium }
+    for (const slot of pokemonOf(p)) {
+      const zone: Zone = slot === p.active ? 'active' : 'bench'
+      const inStack = slot.stack.find((c) => c.uid === uid)
+      if (inStack) return { owner, zone, where: 'stack', slotId: slot.id, card: inStack }
+      const attached = slot.attached.find((c) => c.uid === uid)
+      if (attached) return { owner, zone, where: 'attached', slotId: slot.id, card: attached }
+    }
   }
-  if (p.stadium?.uid === uid) return { zone: 'stadium', where: 'zone', card: p.stadium }
-  for (const slot of allPokemonInPlay(state)) {
-    const zone: Zone = slot === p.active ? 'active' : 'bench'
-    const inStack = slot.stack.find((c) => c.uid === uid)
-    if (inStack) return { zone, where: 'stack', slotId: slot.id, card: inStack }
-    const attached = slot.attached.find((c) => c.uid === uid)
-    if (attached) return { zone, where: 'attached', slotId: slot.id, card: attached }
+  return null
+}
+
+/** A Pokémon in play and its owner, from its slot id or from the uid of any card in its stack or attachments. */
+export function findSlot(state: GameState, ref: string): { slot: PokemonInPlay; owner: number } | null {
+  for (const byId of [true, false]) {
+    for (let owner = 0; owner < state.players.length; owner++) {
+      const slot = pokemonOf(state.players[owner]).find((s) =>
+        byId ? s.id === ref : s.stack.some((c) => c.uid === ref) || s.attached.some((c) => c.uid === ref),
+      )
+      if (slot) return { slot, owner }
+    }
   }
   return null
 }
 
 /** Resolves a Pokémon in play from its slot id or from the uid of any card in its stack or attachments. */
 export function findInPlay(state: GameState, ref: string): PokemonInPlay | null {
-  const all = allPokemonInPlay(state)
-  return (
-    all.find((slot) => slot.id === ref) ??
-    all.find((slot) => slot.stack.some((c) => c.uid === ref) || slot.attached.some((c) => c.uid === ref)) ??
-    null
-  )
+  return findSlot(state, ref)?.slot ?? null
 }
 
 /** The visible card of a Pokémon in play. */
@@ -59,13 +73,46 @@ export function topCard(slot: PokemonInPlay): CardInstance {
   return slot.stack[slot.stack.length - 1]
 }
 
-export function hasBasicInHand(state: GameState): boolean {
-  return state.player.hand.some((c) => isBasicPokemon(c.card))
+export function hasBasicInHand(state: GameState, player = 0): boolean {
+  return state.players[player]?.hand.some((c) => isBasicPokemon(c.card)) ?? false
+}
+
+/** The Stadium in play, whichever player played it. */
+export function stadiumInPlay(state: GameState): { card: CardInstance; owner: number } | null {
+  for (let owner = 0; owner < state.players.length; owner++) {
+    const card = state.players[owner].stadium
+    if (card) return { card, owner }
+  }
+  return null
+}
+
+export const opponentOf = (player: number): number => (player === 0 ? 1 : 0)
+
+/**
+ * Whose turn it is. Always 0 in solo. In versus, the player going first owns the odd turns; before
+ * START_GAME it is player 0.
+ */
+export function currentPlayer(state: GameState): number {
+  if (state.mode === 'solo' || state.turn === 0) return 0
+  const first = state.players.findIndex((p) => p.goingFirst === true)
+  if (first < 0) return 0
+  return state.turn % 2 === 1 ? first : opponentOf(first)
+}
+
+/**
+ * How many turns this player has started, counting the current one: 1 on their first turn. In solo
+ * it is the game turn. 0 before the player's first turn.
+ */
+export function ownTurn(state: GameState, player: number): number {
+  if (state.mode === 'solo') return state.turn
+  const first = state.players[player]?.goingFirst
+  if (state.turn === 0 || first == null) return 0
+  return first ? Math.ceil(state.turn / 2) : Math.floor(state.turn / 2)
 }
 
 /** Cards per pile, plus Pokémon in the Active Spot / on the Bench and 0 or 1 for the Stadium. */
-export function zoneCounts(state: GameState): Record<Zone, number> {
-  const p = state.player
+export function zoneCounts(state: GameState, player = 0): Record<Zone, number> {
+  const p = state.players[player]
   return {
     deck: p.deck.length,
     hand: p.hand.length,

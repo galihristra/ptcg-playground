@@ -1,14 +1,14 @@
 // The playtest engine: (state, action) => state. Pure and deterministic; it never throws.
 // Invalid actions return the same state reference (see reducer/zones.ts for the logging rule).
 
-import { addDamage, attach, evolve, knockOut, playToBench, playTrainer, promote, retreat, setCondition, toggleBurn, togglePoison } from './reducer/board'
+import { addDamage, attach, evolve, knockOut, playToBench, playTrainer, promote, retreat, setCondition, switchActive, toggleBurn, togglePoison } from './reducer/board'
 import { coinFlip, draw, endTurn, move, mulligan, placeOpening, putOnBottom, reset, shuffleDeck, startGame, takePrize } from './reducer/zones'
 import type { Action, GameState } from './types'
 
 export function reduce(state: GameState, action: Action): GameState {
   switch (action.type) {
     case 'MULLIGAN':
-      return mulligan(state)
+      return mulligan(state, action)
     case 'PLACE_OPENING':
       return placeOpening(state, action)
     case 'START_GAME':
@@ -18,7 +18,7 @@ export function reduce(state: GameState, action: Action): GameState {
     case 'MOVE':
       return move(state, action)
     case 'SHUFFLE_DECK':
-      return shuffleDeck(state)
+      return shuffleDeck(state, action)
     case 'PUT_ON_BOTTOM':
       return putOnBottom(state, action)
     case 'TAKE_PRIZE':
@@ -39,6 +39,8 @@ export function reduce(state: GameState, action: Action): GameState {
       return playTrainer(state, action)
     case 'RETREAT':
       return retreat(state, action)
+    case 'SWITCH':
+      return switchActive(state, action)
     case 'PROMOTE':
       return promote(state, action)
     case 'KNOCK_OUT':

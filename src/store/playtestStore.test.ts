@@ -17,7 +17,7 @@ describe('playtestStore', () => {
   it('start creates a setup-phase game with the opening hand drawn', () => {
     store().start(DECK, 5)
     expect(store().game).toMatchObject({ phase: 'setup', turn: 0 })
-    expect(store().game?.player.hand).toHaveLength(7)
+    expect(store().game?.players[0].hand).toHaveLength(7)
   })
 
   it('is reproducible with a seed and random without one', () => {
@@ -36,7 +36,7 @@ describe('playtestStore', () => {
     store().dispatch({ type: 'START_GAME', goingFirst: true })
     store().dispatch({ type: 'DRAW', count: 2 })
     expect(store().game).toMatchObject({ phase: 'playing', turn: 1 })
-    expect(store().game?.player.hand).toHaveLength(9)
+    expect(store().game?.players[0].hand).toHaveLength(9)
   })
 
   it('keeps the same state object for a no-op action', () => {
@@ -50,5 +50,22 @@ describe('playtestStore', () => {
     store().start(DECK, 5)
     store().exit()
     expect(store().game).toBeNull()
+  })
+})
+
+describe('playtestStore versus', () => {
+  beforeEach(() => store().exit())
+
+  it('startVersus creates a two-player setup game, reproducible with a seed', () => {
+    const decks: Parameters<ReturnType<typeof store>['startVersus']>[0] = [
+      { name: 'A', entries: DECK },
+      { name: 'B', entries: DECK },
+    ]
+    store().startVersus(decks, 4)
+    const first = store().game
+    expect(first).toMatchObject({ mode: 'versus', phase: 'setup' })
+    expect(first?.players.map((p) => p.hand.length)).toEqual([7, 7])
+    store().startVersus(decks, 4)
+    expect(store().game).toEqual(first)
   })
 })

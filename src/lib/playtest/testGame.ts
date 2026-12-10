@@ -4,7 +4,7 @@ import type { DeckEntry } from '../validation'
 import { assertConservation } from './invariants'
 import { reduce } from './reducer'
 import { createGame } from './setup'
-import type { Action, GameState } from './types'
+import type { Action, GameState, PlayerState } from './types'
 
 const run = (state: GameState, ...actions: Action[]) => actions.reduce(reduce, state)
 
@@ -15,7 +15,7 @@ const run = (state: GameState, ...actions: Action[]) => actions.reduce(reduce, s
  */
 export function handGame(deck: DeckEntry[], ...names: string[]): { state: GameState; hand: string[] } {
   const base = run(createGame(deck, 7), { type: 'START_GAME', goingFirst: true }, { type: 'END_TURN' })
-  const pool = [...base.player.hand, ...base.player.deck]
+  const pool = [...base.players[0].hand, ...base.players[0].deck]
   const picked: string[] = []
   for (const name of names) {
     const card = pool.find((c) => c.card.name === name && !picked.includes(c.uid))
@@ -23,10 +23,16 @@ export function handGame(deck: DeckEntry[], ...names: string[]): { state: GameSt
     picked.push(card.uid)
   }
   let state = base
-  for (const c of base.player.hand) if (!picked.includes(c.uid)) state = reduce(state, { type: 'MOVE', uid: c.uid, to: 'deck', position: 'bottom' })
+  for (const c of base.players[0].hand) if (!picked.includes(c.uid)) state = reduce(state, { type: 'MOVE', uid: c.uid, to: 'deck', position: 'bottom' })
   for (const uid of picked) state = reduce(state, { type: 'MOVE', uid, to: 'hand' })
   // Re-order the hand to match `names`.
-  state = { ...state, player: { ...state.player, hand: picked.map((uid) => state.player.hand.find((c) => c.uid === uid)!) } }
+  const hand = picked.map((uid) => state.players[0].hand.find((c) => c.uid === uid)!)
+  state = { ...state, players: [{ ...state.players[0], hand }, ...state.players.slice(1)] }
   assertConservation(state)
   return { state, hand: picked }
+}
+
+/** A copy of the state with fields of one player replaced (player 0 by default). For building odd positions in tests. */
+export function patchPlayer(state: GameState, patch: Partial<PlayerState>, player = 0): GameState {
+  return { ...state, players: state.players.map((p, i) => (i === player ? { ...p, ...patch } : p)) }
 }
