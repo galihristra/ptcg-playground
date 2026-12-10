@@ -1,0 +1,148 @@
+# Playtester improvement plan
+
+This plan builds on PR #8, which adds the two-player hot-seat versus mode and the full-screen playmat. It lists what is missing after that PR and proposes an order to build it in.
+
+Status: proposal. Nothing here is implemented yet.
+
+## Principles
+
+These apply to every phase:
+
+- **The engine stays pure.** New behaviour goes into `src/lib/playtest` as reducer actions, selectors or warnings, with unit tests. The UI only dispatches actions and shows derived state.
+- **Warnings advise, they don't block.** Card effects bend most rules, so new rule checks are warnings (see `warnings.ts`), not rejected actions.
+- **Solo mode doesn't change** unless a change is useful in solo too. Solo log text stays the same.
+- **Every phase ships on its own,** with tests, `tsc -b`, `oxlint` and a manual check in the browser in both solo and versus.
+
+## Phase 1: Finish the versus game loop
+
+The goal is that a full versus game can be played from setup to a winner without workarounds.
+
+### 1.1 Draw the mulligan bonus cards
+
+**Problem.** `START_GAME` logs that the player without mulligans may draw extra cards, but the only **Draw** button draws for the player whose turn it is (`PlaytestScreen.tsx`). On turn 1 that is often the wrong player, so the extra cards have to be moved one by one from the deck pop-up.
+
+**Plan.**
+- Engine: add `mulliganBonus: number` to `PlayerState`, set in `startGame` to the opponent's mulligan count. Add an action `{ type: 'DRAW_MULLIGAN_BONUS'; player: number; count: number }` that draws up to the remaining bonus and lowers it. Any count from 0 to the bonus is allowed because the draw is optional.
+- UI: while a player's `mulliganBonus` is above 0, show a "Draw extra cards (up to N)" control on that player's side, and a "Skip" button that sets it to 0.
+- Tests: the bonus is set correctly for one-sided and two-sided mulligans, a draw can't go above the bonus, and the deck running out is handled.
+
+### 1.2 Prize cards after a Knock Out
+
+**Problem.** `KNOCK_OUT` discards the Pokémon, but taking Prize cards and promoting a new Active Pokémon are left entirely to the player.
+
+**Plan.**
+- Engine: in `knockOut`, record the Knock Out on the opponent: `pendingPrizes: number` on the opponent's `PlayerState`, using `prizeValue()` from `src/lib/types.ts` (1, 2 for an ex, 3 for a Mega Evolution ex). In solo, record it on the single player, since a goldfish Knock Out is usually of a dummy target. `TAKE_PRIZE` lowers `pendingPrizes` while it is above 0.
+- Selector: `needsPromotion(state, player)` is true when the player has no Active Pokémon but has Benched Pokémon during `playing`.
+- UI: after a Knock Out, the action panel shows "Take N Prize cards" for the opponent and "Choose a new Active Pokémon" for the owner, with the Bench Pokémon highlighted as targets (reusing the `pending` targeting style).
+- Warning: `prizes-not-taken` when `pendingPrizes > 0` at End turn.
+
+### 1.3 Detect a winner
+
+**Problem.** The game never ends on its own.
+
+**Plan.**
+- Selector `winner(state): { player: number; reason: 'prizes' | 'no-pokemon' | 'deck-out' } | null`:
+  - **prizes:** a player has taken all their Prize cards (`prizes.length === 0` after the game started);
+  - **no-pokemon:** the opponent has no Pokémon in play during `playing`;
+  - **deck-out:** a player had to draw at the start of their turn with an empty deck (needs 1.4's draw tracking).
+- If both players win at the same time, report a draw. Sudden Death is out of scope.
+- UI: a banner over the board with the result and buttons for "Keep playing" (dismiss) and "Restart". It is derived, not stored, so moving cards back clears it.
+- In solo, only `prizes` and `deck-out` apply.
+
+### 1.4 Turn reminders
+
+**Problem.** The turn structure isn't tracked, so common slips go unnoticed.
+
+**Plan.** New warnings, derived from state:
+- `no-draw-this-turn`: the player whose turn it is hasn't drawn yet. Needs a `cardsDrawn` counter in `TurnCounts`, raised by `DRAW`. Once a player has played or moved a card this turn, it changes to a stronger message: they probably forgot to draw.
+- `no-active-pokemon`: a player has no Active Pokémon during `playing` and isn't waiting to promote one after a Knock Out (1.2).
+- `no-active-at-start`: at `START_GAME`, a player has no Active Pokémon. In versus this is easy to miss for the side not on screen.
+- `retreat-while-asleep-or-paralyzed`: a `RETREAT` from an Active Pokémon that is Asleep or Paralyzed. Needs `retreat` to record that the Pokémon had one of these conditions (for example, in `TurnCounts`).
+
+### 1.5 Pokémon Checkup between turns
+
+**Problem.** Poison, Burn, Asleep and Paralysis are markers only.
+
+**Plan.**
+- Engine: an action `{ type: 'POKEMON_CHECKUP' }`, run by `END_TURN` before the turn changes:
+  - Poisoned: add 10 damage.
+  - Burned: add 20 damage, then flip a coin with the game rng. Heads removes Burned.
+  - Asleep: flip a coin. Heads wakes the Pokémon.
+  - Paralyzed: removed if the player whose turn just ended is the owner and the Pokémon was Paralyzed during their opponent's turn. Track this with a `conditionSinceTurn` field on `PokemonInPlay`.
+- Every step writes a log line, so it can be undone by hand (or with undo, see 3.1).
+- Setting: "Automatic Pokémon Checkup", on by default in versus and off in solo. When it is off, End turn only lists what is due as reminders.
+- Tests: each condition, combined Poison and Burn, deterministic coin flips for a fixed seed.
+
+## Phase 2: Hot-seat polish
+
+### 2.1 Pass screen between turns
+
+**Problem.** On End turn the view flips straight to the next player and shows their hand.
+
+**Plan.** An optional "Pass to {name}" screen that covers the board after End turn, with a "Show my side" button. Controlled by a "Hide hands between turns" setting in the header, off by default. UI only.
+
+### 2.2 Opponent's cards are view-only
+
+**Problem.** With "Show hand" on, the opponent's hand cards can be selected and offered every action.
+
+**Plan.** In `actionsFor`, when `viewer` isn't the owner and the card is in the hand, deck or Prize cards, return no actions (or only "View"). Keep the actions on the opponent's Pokémon in play (damage, conditions, Knock Out, Switch to Active), since attacks and Boss's Orders need them. Add `cardActions.test.ts` cases for this.
+
+### 2.3 Keyboard shortcuts
+
+`D` draw, `E` end turn, `F` flip a coin, `S` switch sides, `L` toggle the log, `Z` undo, `Shift+Z` redo (once 3.1 exists). Ignored while an input or a dialog has focus. List them in a "?" pop-up.
+
+## Phase 3: Robustness
+
+### 3.1 Undo and redo
+
+**Problem.** A misclick can't be taken back, and versus games are long.
+
+**Plan.** The state is plain data and `reduce` is pure, so keep a history in `playtestStore`: `past: GameState[]` and `future: GameState[]`, capped at around 200 entries. `dispatch` pushes the previous state only when the reducer returned a new reference. Add `undo()` and `redo()`, with buttons in the header. `RESET` clears the history. Store tests cover undo, redo, the cap, and that no-op actions don't add history.
+
+### 3.2 Keep the game across a reload
+
+Save `{ game, past }` to `sessionStorage` after each dispatch (debounced), and restore it when the playtest view opens. Add a `version` field so an old snapshot is dropped instead of crashing when `GameState` changes shape. If a restored snapshot fails `assertConservation`, drop it.
+
+### 3.3 Run the conservation check in dev
+
+In `playtestStore.dispatch`, call `assertConservation(next)` when `import.meta.env.DEV` is true and log the error to the console with the action that caused it. It stays out of production builds.
+
+### 3.4 Store the card owner explicitly
+
+**Problem.** The owner is read from a `b:` uid prefix (`ownerOfUid`). This would break if a card id ever started with `b:`, and doesn't extend past two players.
+
+**Plan.** Add `owner: number` to `CardInstance`, set in `expandDeck`. Replace `ownerOfUid` with `card.owner` in `invariants.ts` and anywhere else it is used. Keep the uid prefix only to keep uids unique across the two decks. Mechanical change, covered by the existing tests.
+
+## Phase 4: Code health
+
+### 4.1 Split `PlaytestScreen.tsx`
+
+At 762 lines it is hard to change safely. Move the pieces into `src/features/playtest/`:
+- `CardFace.tsx` (`CardFace`, `CardButton`, `CardBack`, `CountBadge`, `EmptySpot`)
+- `PokemonView.tsx`
+- `PlayerRow.tsx`, `HandStrip.tsx`, `ActiveSpot.tsx`
+- `PilePopup.tsx`, `CardMenu.tsx`, `Sidebar.tsx` (warnings and log)
+- `useBoard.ts`: the selection, targeting and dispatch logic, now the `Board` object
+
+No change in behaviour. Do this **before** phase 1's UI work so those changes land in small files.
+
+### 4.2 Component tests
+
+Add a few React Testing Library tests for the main versus flows: start a versus game, switch sides, End turn flips the view, an opponent's hidden hand shows card backs only.
+
+## Suggested order
+
+| Step | Items | Why this order |
+| --- | --- | --- |
+| 1 | 4.1, 3.3 | Small, no behaviour change. Makes the rest easier and safer. |
+| 2 | 1.1, 1.2, 1.3 | Makes a versus game playable to the end. |
+| 3 | 3.1 | Undo makes the automatic steps in 1.5 safe to add. |
+| 4 | 1.4, 1.5 | Rule reminders and the Pokémon Checkup. |
+| 5 | 2.1, 2.2, 2.3 | Hot-seat polish. |
+| 6 | 3.2, 3.4, 4.2 | Robustness and tests. |
+
+## Out of scope
+
+- Automatic card effects (attacks, Abilities, Trainer text). Effects stay manual for now.
+- Online play between two devices.
+- Formats other than current Standard.
