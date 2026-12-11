@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { engineDeck } from '../lib/testUtils'
 import { usePlaytestStore } from './playtestStore'
 
@@ -44,6 +44,19 @@ describe('playtestStore', () => {
     const before = store()
     store().dispatch({ type: 'END_TURN' })
     expect(store()).toBe(before)
+  })
+
+  it('in dev, logs a broken card invariant with the action that caused it', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    store().start(DECK, 5)
+    store().dispatch({ type: 'DRAW', count: 1 })
+    expect(error).not.toHaveBeenCalled()
+
+    const game = store().game!
+    usePlaytestStore.setState({ game: { ...game, initialUids: [...game.initialUids, 'ghost'] } })
+    store().dispatch({ type: 'DRAW', count: 1 })
+    expect(error).toHaveBeenCalledWith('[playtest] invariant broken after action', { type: 'DRAW', count: 1 }, expect.any(Error))
+    error.mockRestore()
   })
 
   it('exit clears the game', () => {
