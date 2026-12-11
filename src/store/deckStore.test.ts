@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { pokemon } from '../lib/testUtils'
-import { useDeckStore } from './deckStore'
+import { selectDirty, useDeckStore } from './deckStore'
 
 const active = () => {
   const s = useDeckStore.getState()
@@ -75,5 +75,92 @@ describe('deckStore', () => {
     const before = useDeckStore.getState().decks
     useDeckStore.getState().refreshCards([pokemon('Stranger')])
     expect(useDeckStore.getState().decks).toBe(before)
+  })
+})
+
+describe('deckStore by id', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('newDeck and duplicateDeck return the new id', () => {
+    const id = useDeckStore.getState().newDeck()
+    expect(useDeckStore.getState().activeId).toBe(id)
+    const copy = useDeckStore.getState().duplicateDeck(id)
+    expect(useDeckStore.getState().decks[copy].name).toBe('New deck (copy)')
+    expect(useDeckStore.getState().activeId).toBe(copy)
+  })
+
+  it('deleting another deck keeps the active one', () => {
+    const other = useDeckStore.getState().newDeck()
+    const active = useDeckStore.getState().newDeck()
+    useDeckStore.getState().deleteDeck(other)
+    expect(useDeckStore.getState().decks[other]).toBeUndefined()
+    expect(useDeckStore.getState().activeId).toBe(active)
+  })
+
+  it('renames a deck by id', () => {
+    const id = useDeckStore.getState().newDeck()
+    useDeckStore.getState().newDeck()
+    useDeckStore.getState().renameDeck('Renamed', id)
+    expect(useDeckStore.getState().decks[id].name).toBe('Renamed')
+  })
+})
+
+describe('deckStore drafts', () => {
+  beforeEach(() => localStorage.clear())
+  const st = () => useDeckStore.getState()
+
+  it('edits the draft, not the saved deck, until saveDeck', () => {
+    const id = st().newDeck()
+    st().selectDeck(id)
+    const card = pokemon('Draftmon')
+    st().addCard(card)
+    st().renameDeck('Drafted')
+    expect(selectDirty(st())).toBe(true)
+    expect(st().decks[id].entries[card.id]).toBeUndefined()
+    expect(JSON.parse(localStorage.getItem('poke-deckbuilder:decks')!).state.draft).toBeUndefined()
+
+    st().saveDeck()
+    expect(selectDirty(st())).toBe(false)
+    expect(st().decks[id].name).toBe('Drafted')
+    expect(st().decks[id].entries[card.id].count).toBe(1)
+  })
+
+  it('discardChanges restores the saved deck', () => {
+    const id = st().newDeck()
+    st().selectDeck(id)
+    st().addCard(pokemon('Gone'))
+    st().discardChanges()
+    expect(selectDirty(st())).toBe(false)
+    expect(Object.keys(st().draft!.entries)).toHaveLength(0)
+  })
+
+  it('re-selecting the same deck keeps the draft; another deck starts fresh', () => {
+    const a = st().newDeck()
+    const b = st().newDeck()
+    st().selectDeck(a)
+    st().renameDeck('Edited')
+    st().selectDeck(a)
+    expect(st().draft!.name).toBe('Edited')
+    st().selectDeck(b)
+    expect(selectDirty(st())).toBe(false)
+    expect(st().draft!.id).toBe(b)
+  })
+
+  it('refreshCards keeps a dirty draft dirty', () => {
+    const id = st().newDeck()
+    st().selectDeck(id)
+    const card = pokemon('Fresh')
+    st().addCard(card)
+    st().refreshCards([{ ...card, hp: 999 }])
+    expect(selectDirty(st())).toBe(true)
+    expect(st().draft!.entries[card.id].card.hp).toBe(999)
+  })
+
+  it('deleting the drafted deck drops the draft', () => {
+    const id = st().newDeck()
+    st().selectDeck(id)
+    st().addCard(pokemon('X'))
+    st().deleteDeck(id)
+    expect(st().draft).toBeNull()
   })
 })

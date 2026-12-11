@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import { getCard } from '../../lib/cards'
 import { checkStandardLegality } from '../../lib/legality'
 import { refreshCards } from '../../lib/playtest/hydrate'
+import { navigate, paths } from '../../lib/router'
 import type { Category } from '../../lib/types'
 import { canAddCopy, DECK_SIZE, isAceSpec, totalCards, validateDeck, type DeckEntry } from '../../lib/validation'
-import { useActiveDeck, useDeckStore } from '../../store/deckStore'
+import { useActiveDeck, useDeckStore, useIsDirty } from '../../store/deckStore'
 import { usePlaytestStore } from '../../store/playtestStore'
 import { useUiStore } from '../../store/uiStore'
 import { ImportExportDialog } from '../import-export/ImportExportDialog'
@@ -22,7 +23,7 @@ const smallBtn = 'rounded-md px-2 py-1 text-xs text-slate-300 hover:bg-slate-800
 
 export function DeckPanel() {
   const deck = useActiveDeck()
-  const decks = useDeckStore((s) => s.decks)
+  const dirty = useIsDirty()
   const store = useDeckStore.getState()
   const entries = useDeckEntries()
   const ctx = useValidationContext()
@@ -33,7 +34,6 @@ export function DeckPanel() {
 
   const result = useMemo(() => validateDeck(entries, ctx), [entries, ctx])
   const flagged = useMemo(() => new Set(result.errors.flatMap((e) => e.cardIds ?? [])), [result])
-  const deckList = Object.values(decks).sort((a, b) => a.name.localeCompare(b.name))
   const empty = entries.length === 0
 
   /** Fills in card data older saved decks are missing (never throws), then opens the playtest screen. */
@@ -57,23 +57,25 @@ export function DeckPanel() {
     <section aria-label="Deck" className="flex h-full min-h-0 flex-col bg-slate-950">
       <div className="space-y-2 border-b border-slate-800 p-3">
         <div className="flex items-center gap-2">
-          <label className="sr-only" htmlFor="deck-select">
-            Saved decks
-          </label>
-          <select
-            id="deck-select"
-            className="h-8 min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-2 text-sm"
-            value={deck.id}
-            onChange={(e) => store.selectDeck(e.target.value)}
+          <span className={`min-w-0 flex-1 truncate text-xs ${dirty ? 'text-amber-300' : 'text-slate-500'}`} aria-live="polite">
+            {dirty ? 'Unsaved changes' : 'All changes saved'}
+          </span>
+          <button
+            type="button"
+            className={smallBtn}
+            disabled={!dirty}
+            onClick={() => window.confirm('Discard unsaved changes?') && store.discardChanges()}
           >
-            {deckList.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name || 'Untitled'} ({totalCards(Object.values(d.entries))})
-              </option>
-            ))}
-          </select>
-          <button type="button" className={smallBtn} onClick={store.newDeck}>
-            New
+            Discard changes
+          </button>
+          <button
+            type="button"
+            title="Save (Ctrl+S)"
+            className="rounded-md bg-emerald-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500"
+            disabled={!dirty}
+            onClick={store.saveDeck}
+          >
+            Save
           </button>
         </div>
         <label className="sr-only" htmlFor="deck-name">
@@ -104,13 +106,22 @@ export function DeckPanel() {
           <button type="button" className={smallBtn} disabled={empty} onClick={() => setDialog('export')}>
             Export
           </button>
-          <button type="button" className={smallBtn} onClick={store.duplicateDeck}>
+          <button
+            type="button"
+            className={smallBtn}
+            disabled={dirty}
+            title={dirty ? 'Save or discard your changes first' : undefined}
+            onClick={() => navigate(paths.deck(store.duplicateDeck(deck.id)))}
+          >
             Duplicate
           </button>
           <button type="button" className={smallBtn} disabled={empty} onClick={() => confirmThen('Remove every card from this deck?', store.clearDeck)}>
             Clear
           </button>
-          <button type="button" className={`${smallBtn} text-red-300`} onClick={() => confirmThen(`Delete “${deck.name}”?`, store.deleteDeck)}>
+          <button type="button" className={`${smallBtn} text-red-300`} onClick={() => confirmThen(`Delete “${deck.name}”?`, () => {
+                store.deleteDeck(deck.id)
+                navigate(paths.home())
+              })}>
             Delete
           </button>
         </div>

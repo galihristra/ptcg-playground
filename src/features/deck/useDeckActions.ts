@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { getCard } from '../../lib/cards'
 import { isBasicEnergy } from '../../lib/types'
 import { canAddCopy, copiesByName, MAX_COPIES, type DeckEntry } from '../../lib/validation'
-import { useActiveDeck, useDeckStore } from '../../store/deckStore'
+import { selectActiveDeck, useActiveDeck, useDeckStore } from '../../store/deckStore'
 import { useUiStore } from '../../store/uiStore'
 import { useValidationContext } from '../useStandardData'
 
@@ -21,7 +21,7 @@ export function useDeckActions() {
       try {
         const card = await getCard(cardId)
         const state = useDeckStore.getState()
-        const entries = Object.values(state.decks[state.activeId].entries)
+        const entries = Object.values(selectActiveDeck(state).entries)
         if (!canAddCopy(entries, card, ctx)) {
           const atLimit = !isBasicEnergy(card) && copiesByName(entries, card.name) >= MAX_COPIES
           showToast(atLimit ? `Already ${MAX_COPIES} copies of ${card.name} in the deck.` : 'A deck can have only 1 ACE SPEC card.')
