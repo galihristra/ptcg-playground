@@ -123,6 +123,7 @@ describe('routing', () => {
     const [id] = seed('Mew box')
     useDeckStore.getState().selectDeck(id)
     useDeckStore.getState().addCard(card)
+    useDeckStore.getState().saveDeck()
     renderApp()
 
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Mew box' }))
@@ -151,5 +152,87 @@ describe('routing', () => {
     expect(await screen.findByRole('link', { name: 'Keep' })).toBeTruthy()
     expect(window.location.hash).toBe('#/')
     expect(Object.keys(useDeckStore.getState().decks)).toEqual([keep])
+  })
+
+  it('has no deck picker in the builder', () => {
+    const [id] = seed('Lugia', 'Other')
+    window.history.replaceState(null, '', `#/decks/${id}`)
+    renderApp()
+    expect(screen.queryByLabelText('Saved decks')).toBeNull()
+    expect(screen.queryByRole('combobox', { name: /saved decks/i })).toBeNull()
+  })
+})
+
+describe('manual save', () => {
+  const nameInput = () => screen.getByLabelText('Deck name') as HTMLInputElement
+  const saveBtn = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+  const discardBtn = () => screen.getByRole('button', { name: 'Discard changes' }) as HTMLButtonElement
+
+  let id: string
+  beforeEach(() => {
+    localStorage.clear()
+    ;[id] = seed('Lugia')
+    window.history.replaceState(null, '', `#/decks/${id}`)
+  })
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+  })
+
+  it('keeps edits unsaved until Save is pressed', () => {
+    renderApp()
+    expect(saveBtn().disabled).toBe(true)
+    fireEvent.change(nameInput(), { target: { value: 'Lugia v2' } })
+    expect(screen.getByText('Unsaved changes')).toBeTruthy()
+    expect(useDeckStore.getState().decks[id].name).toBe('Lugia')
+
+    fireEvent.click(saveBtn())
+    expect(useDeckStore.getState().decks[id].name).toBe('Lugia v2')
+    expect(saveBtn().disabled).toBe(true)
+    expect(JSON.parse(localStorage.getItem('poke-deckbuilder:decks')!).state.decks[id].name).toBe('Lugia v2')
+  })
+
+  it('Ctrl+S saves', () => {
+    renderApp()
+    fireEvent.change(nameInput(), { target: { value: 'Saved by key' } })
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    expect(useDeckStore.getState().decks[id].name).toBe('Saved by key')
+  })
+
+  it('Discard changes reverts to the saved deck', () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderApp()
+    fireEvent.change(nameInput(), { target: { value: 'Oops' } })
+    fireEvent.click(discardBtn())
+    expect(nameInput().value).toBe('Lugia')
+    expect(discardBtn().disabled).toBe(true)
+  })
+
+  it('asks before leaving with unsaved changes, and stays when cancelled', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderApp()
+    fireEvent.change(nameInput(), { target: { value: 'Draft' } })
+    go('#/')
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(window.location.hash).toBe(`#/decks/${id}`)
+    expect(nameInput().value).toBe('Draft')
+  })
+
+  it('discards the draft when leaving is confirmed', () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderApp()
+    fireEvent.change(nameInput(), { target: { value: 'Draft' } })
+    go('#/')
+    expect(screen.getByRole('link', { name: 'Lugia' })).toBeTruthy()
+    go(`#/decks/${id}`)
+    expect(nameInput().value).toBe('Lugia')
+  })
+
+  it('leaves without asking when nothing changed', () => {
+    const confirm = vi.spyOn(window, 'confirm')
+    renderApp()
+    go('#/')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: 'Lugia' })).toBeTruthy()
   })
 })

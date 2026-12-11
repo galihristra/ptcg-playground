@@ -19,6 +19,8 @@ npm run build
 - **My decks** (`#/`): the landing page lists every saved deck with a thumbnail, card count and
   last-modified date, sortable by name or date. "New deck" or a row opens the builder at
   `#/decks/<id>`. Routing is hash-based (`src/lib/router.ts`), so it works on any static host.
+- **Manual save**: builder edits stay in an unsaved draft until **Save** (or Ctrl/Cmd+S).
+  **Discard changes** reverts; leaving the builder or closing the tab with unsaved changes asks first.
 - **Deck**: add/remove with steppers, grouped Pokémon / Trainer / Energy, live validation,
   multiple saved decks (new, rename, duplicate, clear, delete).
 - **Import / export**: PTCG Live-style text lists. Lines that can't be matched are listed.

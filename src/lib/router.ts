@@ -39,12 +39,52 @@ export function navigate(path: string, { replace = false }: { replace?: boolean 
   }
 }
 
-const subscribe = (onChange: () => void) => {
-  window.addEventListener('hashchange', onChange)
-  return () => window.removeEventListener('hashchange', onChange)
+type Guard = () => boolean
+let guard: Guard | null = null
+const listeners = new Set<() => void>()
+/** The hash the app is showing. Lags `location.hash` only while a guard is deciding. */
+let current = typeof window === 'undefined' ? '' : window.location.hash
+
+/**
+ * Registers `fn` to run before the route changes (links, back/forward, `navigate`).
+ * Returning false keeps the current route. Returns an unregister function.
+ */
+export function setLeaveGuard(fn: Guard): () => void {
+  guard = fn
+  return () => {
+    if (guard === fn) guard = null
+  }
 }
 
-const getHash = () => window.location.hash
+function onHashChange() {
+  const next = window.location.hash
+  if (next === current) return
+  if (guard && !guard()) {
+    // Put the old URL back without another hashchange.
+    window.history.replaceState(window.history.state, '', current || window.location.pathname + window.location.search)
+    return
+  }
+  current = next
+  for (const l of listeners) l()
+}
+
+const subscribe = (onChange: () => void) => {
+  if (listeners.size === 0) {
+    current = window.location.hash
+    window.addEventListener('hashchange', onHashChange)
+  }
+  listeners.add(onChange)
+  return () => {
+    listeners.delete(onChange)
+    if (listeners.size === 0) window.removeEventListener('hashchange', onHashChange)
+  }
+}
+
+const getHash = () => {
+  // Pick up changes made while nobody was listening (first render, tests).
+  if (listeners.size === 0) current = window.location.hash
+  return current
+}
 
 export function useRoute(): Route {
   const hash = useSyncExternalStore(subscribe, getHash, () => '')

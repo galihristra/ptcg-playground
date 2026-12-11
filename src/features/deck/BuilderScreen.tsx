@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { paths } from '../../lib/router'
+import { paths, setLeaveGuard } from '../../lib/router'
 import { DECK_SIZE, totalCards } from '../../lib/validation'
-import { useActiveDeck, useDeckStore } from '../../store/deckStore'
+import { selectDirty, useActiveDeck, useDeckStore } from '../../store/deckStore'
 import { useUiStore } from '../../store/uiStore'
 import { CardBrowser } from '../browser/CardBrowser'
 import { CardDrawer } from '../browser/CardDrawer'
@@ -18,10 +18,44 @@ export function BuilderScreen({ deckId }: { deckId: string }) {
     if (exists) useDeckStore.getState().selectDeck(deckId)
   }, [deckId, exists])
 
+  useUnsavedChangesGuard()
+
   if (!exists) return <DeckNotFound />
   // Wait one effect for the store to catch up, so the panels never flash the previous deck.
   if (activeId !== deckId) return null
   return <Builder />
+}
+
+/**
+ * While the builder is open: asks before leaving with unsaved changes (in-app links, back/forward,
+ * closing the tab), and saves on Ctrl/Cmd+S.
+ */
+function useUnsavedChangesGuard() {
+  useEffect(() => {
+    const unguard = setLeaveGuard(() => {
+      const s = useDeckStore.getState()
+      if (!selectDirty(s)) return true
+      if (!window.confirm(`Discard unsaved changes to “${s.draft?.name || 'Untitled'}”?`)) return false
+      s.discardChanges()
+      return true
+    })
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (selectDirty(useDeckStore.getState())) e.preventDefault()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        useDeckStore.getState().saveDeck()
+      }
+    }
+    window.addEventListener('beforeunload', onUnload)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      unguard()
+      window.removeEventListener('beforeunload', onUnload)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [])
 }
 
 function DeckNotFound() {
