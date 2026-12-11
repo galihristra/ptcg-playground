@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { paths, setLeaveGuard } from '../../lib/router'
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery'
 import { DECK_SIZE, totalCards } from '../../lib/validation'
 import { selectDirty, useActiveDeck, useDeckStore } from '../../store/deckStore'
 import { useUiStore } from '../../store/uiStore'
@@ -75,6 +76,7 @@ function Builder() {
   const deck = useActiveDeck()
   const total = totalCards(useDeckEntries())
   const toast = useUiStore((s) => s.toast)
+  const desktop = useMediaQuery(DESKTOP_QUERY)
 
   return (
     <div className="flex h-full flex-col">
@@ -89,14 +91,15 @@ function Builder() {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <main className="flex min-w-0 flex-1 flex-col pb-12 lg:pb-0">
-          <CardBrowser />
+        {/* Desktop: the deck's cards fill the left */}
+        <main className="hidden min-w-0 flex-1 lg:block">
+          <DeckPanel />
         </main>
 
-        {/* Desktop: side panel */}
-        <aside className="hidden w-96 shrink-0 border-l border-slate-800 lg:block">
-          <DeckPanel />
-        </aside>
+        {/* Card search: full width on mobile, a narrow right-hand column with smaller images on desktop */}
+        <div className="flex min-w-0 flex-1 flex-col pb-12 lg:w-[26rem] lg:flex-none lg:shrink-0 lg:border-l lg:border-slate-800 lg:pb-0 xl:w-[30rem] 2xl:w-[36rem]">
+          <CardBrowser compact={desktop} />
+        </div>
       </div>
 
       {/* Mobile: bottom sheet */}

@@ -8,7 +8,8 @@ import { CardGrid, GridSkeleton } from './CardGrid'
 import { Filters } from './Filters'
 import { useCardSearch } from './useCardSearch'
 
-export function CardBrowser() {
+/** `compact`: smaller card images, for the narrow column beside the deck on desktop. */
+export function CardBrowser({ compact = false }: { compact?: boolean }) {
   const [filters, setFilters] = useState<CardFilters>({})
   const [standardOnly, setStandardOnly] = useState(true)
   const search = useCardSearch(filters, standardOnly)
@@ -29,8 +30,8 @@ export function CardBrowser() {
 
   return (
     <section aria-label="Card browser" className="flex min-h-0 flex-1 flex-col">
-      <Filters filters={filters} onChange={setFilters} standardOnly={standardOnly} onStandardOnlyChange={toggleStandard} />
-      <div className="flex items-center justify-between px-3 pt-2 text-xs text-slate-400" aria-live="polite">
+      <Filters filters={filters} onChange={setFilters} standardOnly={standardOnly} onStandardOnlyChange={toggleStandard} compact={compact} />
+      <div className="flex flex-wrap items-center justify-between gap-x-3 px-3 pt-2 text-xs text-slate-400" aria-live="polite">
         <span>
           {search.isLoading
             ? 'Loading cards…'
@@ -48,7 +49,7 @@ export function CardBrowser() {
       </div>
       <div className="min-h-0 flex-1">
         {search.isLoading ? (
-          <GridSkeleton />
+          <GridSkeleton compact={compact} />
         ) : search.error ? (
           <div role="alert" className="m-6 rounded-lg border border-red-900 bg-red-950/40 p-6 text-center">
             <p className="font-medium">Couldn’t reach the card database.</p>
@@ -79,6 +80,7 @@ export function CardBrowser() {
             hasMore={search.hasMore}
             loadMore={search.loadMore}
             isLoadingMore={search.isLoadingMore}
+            compact={compact}
           />
         )}
       </div>
