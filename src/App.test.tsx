@@ -163,6 +163,33 @@ describe('routing', () => {
   })
 })
 
+describe('builder layout', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+  afterEach(cleanup)
+
+  it('shows the deck cards as image tiles with copy controls', () => {
+    const card = pokemon('Mew', { image: 'https://assets.example/sv05/151' })
+    const [id] = seed('Mew box')
+    useDeckStore.getState().selectDeck(id)
+    useDeckStore.getState().addCard(card)
+    useDeckStore.getState().addCard(card)
+    window.history.replaceState(null, '', `#/decks/${id}`)
+    const { container } = renderApp()
+
+    const pokemonGroup = screen.getAllByRole('region', { name: 'Pokémon' })[0]
+    expect(pokemonGroup.querySelector('img')?.getAttribute('src')).toBe('https://assets.example/sv05/151/low.webp')
+    expect(screen.getAllByLabelText('2 in deck').length).toBeGreaterThan(0)
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove one Mew' })[0])
+    expect(useDeckStore.getState().draft?.entries[card.id].count).toBe(1)
+    // Deck on the left, card search on the right.
+    const deck = container.querySelector('main')!
+    expect(deck.compareDocumentPosition(screen.getByText('card browser')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('manual save', () => {
   const nameInput = () => screen.getByLabelText('Deck name') as HTMLInputElement
   const saveBtn = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement

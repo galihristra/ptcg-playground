@@ -3,8 +3,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CardBrief } from '../../lib/types'
 import { CardTile } from './CardTile'
 
-const GAP = 12
+const DEFAULT_GAP = 12
 const MIN_TILE = 132
+/** Narrow results column next to the deck (desktop). */
+const COMPACT_GAP = 8
+const COMPACT_MIN_TILE = 92
 
 interface Props {
   cards: CardBrief[]
@@ -15,9 +18,12 @@ interface Props {
   hasMore: boolean
   loadMore: () => void
   isLoadingMore: boolean
+  compact?: boolean
 }
 
-export function CardGrid({ cards, counts, onOpen, onAdd, onRemove, hasMore, loadMore, isLoadingMore }: Props) {
+export function CardGrid({ cards, counts, onOpen, onAdd, onRemove, hasMore, loadMore, isLoadingMore, compact = false }: Props) {
+  const GAP = compact ? COMPACT_GAP : DEFAULT_GAP
+  const minTile = compact ? COMPACT_MIN_TILE : MIN_TILE
   const scrollRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
 
@@ -29,10 +35,10 @@ export function CardGrid({ cards, counts, onOpen, onAdd, onRemove, hasMore, load
     const observer = new ResizeObserver(update)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [])
+  }, [GAP])
 
-  const columns = Math.max(2, Math.floor((width + GAP) / (MIN_TILE + GAP)))
-  const tileWidth = width > 0 ? (width - GAP * (columns - 1)) / columns : MIN_TILE
+  const columns = Math.max(2, Math.floor((width + GAP) / (minTile + GAP)))
+  const tileWidth = width > 0 ? (width - GAP * (columns - 1)) / columns : minTile
   const rowHeight = tileWidth * 1.4 + GAP
   const rowCount = Math.ceil(cards.length / columns)
 
@@ -74,7 +80,7 @@ export function CardGrid({ cards, counts, onOpen, onAdd, onRemove, hasMore, load
           >
             {cards.slice(row.index * columns, (row.index + 1) * columns).map((card) => (
               <div role="listitem" key={card.id}>
-                <CardTile card={card} count={counts[card.id] ?? 0} onOpen={onOpen} onAdd={onAdd} onRemove={onRemove} />
+                <CardTile card={card} count={counts[card.id] ?? 0} onOpen={onOpen} onAdd={onAdd} onRemove={onRemove} compact={compact} />
               </div>
             ))}
           </div>
@@ -85,9 +91,12 @@ export function CardGrid({ cards, counts, onOpen, onAdd, onRemove, hasMore, load
   )
 }
 
-export function GridSkeleton() {
+export function GridSkeleton({ compact = false }: { compact?: boolean }) {
   return (
-    <div aria-hidden className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3 p-3">
+    <div
+      aria-hidden
+      className={`grid ${compact ? 'grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2 p-2' : 'grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3 p-3'}`}
+    >
       {Array.from({ length: 24 }, (_, i) => (
         <div key={i} className="skeleton aspect-[5/7] rounded-lg bg-slate-800" />
       ))}
