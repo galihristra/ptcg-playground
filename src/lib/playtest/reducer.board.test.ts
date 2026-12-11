@@ -261,7 +261,7 @@ describe('KNOCK_OUT', () => {
     assertConservation(after)
   })
 
-  it('does not promote or take Prize cards', () => {
+  it('does not promote or take Prize cards, but records the Prize card owed', () => {
     const { state, hand } = game('Seedling', 'Pebble')
     const before = run(state, { type: 'MOVE', uid: hand[0], to: 'active' }, { type: 'PLAY_TO_BENCH', uid: hand[1] })
     const after = reduce(before, { type: 'KNOCK_OUT', target: 'p1' })
@@ -269,6 +269,7 @@ describe('KNOCK_OUT', () => {
     expect(after.players[0].bench).toBe(before.players[0].bench)
     expect(after.players[0].prizes).toBe(before.players[0].prizes)
     expect(after.players[0].prizesTaken).toBe(0)
+    expect(after.players[0].pendingPrizes).toBe(1)
   })
 
   it('removes a Benched Pokémon and keeps the others', () => {

@@ -3,10 +3,10 @@
 // know why nothing happened, the handler returns a new state that differs only by a log line.
 
 import { flipCoin, mulberry32, shuffle } from '../rng'
-import { currentPlayer, findInPlay, locate } from '../selectors'
+import { currentPlayer, findInPlay, locate, opponentOf } from '../selectors'
 import { OPENING_HAND_SIZE, PRIZE_COUNT, createGame, createVersusGame, emptyTurnCounts } from '../setup'
 import type { Action, GameState } from '../types'
-import { ZONE_LABEL, appendLog, drawCards, isPlayer, placeCard, plural, takeCard, withPlayer } from './helpers'
+import { ZONE_LABEL, appendLog, drawCards, isPlayer, placeCard, plural, takeCard, withCounts, withPlayer } from './helpers'
 
 type Of<T extends Action['type']> = Extract<Action, { type: T }>
 
@@ -76,11 +76,12 @@ export function startGame(state: GameState, action: Of<'START_GAME'>): GameState
     `Game started. ${next.players[first].name} goes first. Both players set ${PRIZE_COUNT} Prize cards${short.length ? ` (${short.join('; ')})` : ''}. Turn 1.`,
     first,
   )
-  // Each mulligan lets the opponent draw an extra card. Drawing is left to the player: it is optional.
+  // Each mulligan lets the opponent draw an extra card. Drawing is optional, so it waits for DRAW_MULLIGAN_BONUS.
   next.players.forEach((p, i) => {
+    const other = opponentOf(i)
+    next = withPlayer(next, other, { mulliganBonus: p.mulligans })
     if (p.mulligans > 0) {
-      const other = next.players[i === 0 ? 1 : 0]
-      next = appendLog(next, `${p.name} took ${plural(p.mulligans, 'mulligan')}: ${other.name} may draw up to ${plural(p.mulligans, 'extra card')}.`, i === 0 ? 1 : 0)
+      next = appendLog(next, `${p.name} took ${plural(p.mulligans, 'mulligan')}: ${next.players[other].name} may draw up to ${plural(p.mulligans, 'extra card')}.`, other)
     }
   })
   return next
@@ -89,9 +90,27 @@ export function startGame(state: GameState, action: Of<'START_GAME'>): GameState
 export function draw(state: GameState, action: Of<'DRAW'>): GameState {
   const player = action.player ?? currentPlayer(state)
   if (!Number.isInteger(action.count) || action.count < 1 || !isPlayer(state, player)) return state
-  const { state: next, drawn } = drawCards(state, player, action.count)
+  const { state: drew, drawn } = drawCards(state, player, action.count)
   if (drawn === 0) return appendLog(state, "Can't draw: the deck is empty.", player)
+  const next = withCounts(drew, player, (t) => ({ ...t, cardsDrawn: t.cardsDrawn + drawn }))
   return appendLog(next, drawn < action.count ? `Drew ${drawn} of ${action.count}: the deck is now empty.` : `Drew ${plural(drawn, 'card')}.`, player)
+}
+
+/** Draws some or all of the extra cards from the opponent's mulligans. A count of 0 gives up the rest. Not counted as the turn's draw. */
+export function drawMulliganBonus(state: GameState, action: Of<'DRAW_MULLIGAN_BONUS'>): GameState {
+  const { player } = action
+  if (!isPlayer(state, player) || !Number.isInteger(action.count) || action.count < 0) return state
+  const bonus = state.players[player].mulliganBonus
+  if (bonus === 0) return state
+  const count = Math.min(action.count, bonus)
+  const left = { mulliganBonus: 0 }
+  if (count === 0) return appendLog(withPlayer(state, player, left), `Chose not to draw ${bonus === 1 ? 'the extra card' : `the ${bonus} extra cards`}.`, player)
+  const { state: drew, drawn } = drawCards(state, player, count)
+  // An empty deck ends the bonus: there is nothing left to draw.
+  const next = withPlayer(drew, player, { mulliganBonus: drew.players[player].deck.length === 0 ? 0 : bonus - count })
+  if (drawn === 0) return appendLog(next, "Can't draw the extra cards: the deck is empty.", player)
+  const text = drawn < count ? `Drew ${drawn} of ${plural(count, 'extra card')}: the deck is now empty.` : `Drew ${plural(drawn, 'extra card')} for the opponent's mulligans.`
+  return appendLog(next, text, player)
 }
 
 export function move(state: GameState, action: Of<'MOVE'>): GameState {
@@ -148,8 +167,34 @@ export function takePrize(state: GameState, action: Of<'TAKE_PRIZE'>): GameState
   if (from?.zone !== 'prizes') return state
   const taken = takeCard(state, action.uid)
   if (!taken) return state
-  const next = placeCard(taken.state, from.owner, taken.card, 'hand').state
+  const placed = placeCard(taken.state, from.owner, taken.card, 'hand').state
+  const owed = placed.players[from.owner].pendingPrizes
+  const next = owed > 0 ? withPlayer(placed, from.owner, { pendingPrizes: owed - 1 }) : placed
   return appendLog(next, `Took a Prize card: ${taken.card.card.name}. ${plural(next.players[from.owner].prizes.length, 'Prize card')} left.`, from.owner)
+}
+
+/** Takes the Prize cards owed after a Knock Out, from the top of the Prize cards, as one action. */
+export function takePendingPrizes(state: GameState, action: Of<'TAKE_PENDING_PRIZES'>): GameState {
+  const { player } = action
+  if (!isPlayer(state, player)) return state
+  const { pendingPrizes, prizes } = state.players[player]
+  if (pendingPrizes === 0) return state
+  const count = Math.min(pendingPrizes, prizes.length)
+  let next = state
+  for (const card of prizes.slice(0, count)) {
+    const taken = takeCard(next, card.uid)
+    if (taken) next = placeCard(taken.state, player, taken.card, 'hand').state
+  }
+  next = withPlayer(next, player, { pendingPrizes: 0 })
+  const names = prizes.slice(0, count).map((c) => c.card.name)
+  const left = plural(next.players[player].prizes.length, 'Prize card')
+  return appendLog(next, count === 0 ? 'No Prize cards left to take.' : `Took ${plural(count, 'Prize card')}: ${names.join(', ')}. ${left} left.`, player)
+}
+
+export function skipPendingPrizes(state: GameState, action: Of<'SKIP_PENDING_PRIZES'>): GameState {
+  const { player } = action
+  if (!isPlayer(state, player) || state.players[player].pendingPrizes === 0) return state
+  return appendLog(withPlayer(state, player, { pendingPrizes: 0 }), `Did not take the ${plural(state.players[player].pendingPrizes, 'Prize card')} from the Knock Out.`, player)
 }
 
 export function coinFlip(state: GameState): GameState {

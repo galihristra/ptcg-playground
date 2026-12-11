@@ -89,10 +89,14 @@ function prizeWarnings(state: GameState, player: number): Draft[] {
   const relatedUids = p.prizes.map((c) => c.uid)
   if (count > PRIZE_COUNT) return [{ code: 'prize-count', message: `${count} Prize cards. There should never be more than ${PRIZE_COUNT}.`, relatedUids }]
   const expected = PRIZE_COUNT - p.prizesTaken
+  const out: Draft[] = []
   if (state.phase === 'playing' && count < expected) {
-    return [{ code: 'prize-count', message: `${count} Prize cards left, but ${expected} expected after taking ${p.prizesTaken}.`, relatedUids }]
+    out.push({ code: 'prize-count', message: `${count} Prize cards left, but ${expected} expected after taking ${p.prizesTaken}.`, relatedUids })
   }
-  return []
+  if (state.phase === 'playing' && p.pendingPrizes > 0 && count > 0) {
+    out.push({ code: 'prizes-not-taken', message: `${p.pendingPrizes === 1 ? '1 Prize card' : `${p.pendingPrizes} Prize cards`} still to take after a Knock Out.` })
+  }
+  return out
 }
 
 export function computeWarnings(state: GameState): Warning[] {

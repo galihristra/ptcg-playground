@@ -110,6 +110,56 @@ export function ownTurn(state: GameState, player: number): number {
   return first ? Math.ceil(state.turn / 2) : Math.floor(state.turn / 2)
 }
 
+/** True when the player must choose a new Active Pokémon: the Active Spot is empty and a Benched Pokémon can fill it. */
+export function needsPromotion(state: GameState, player: number): boolean {
+  const p = state.players[player]
+  return state.phase === 'playing' && p !== undefined && p.active === null && p.bench.length > 0
+}
+
+export type WinReason = 'prizes' | 'no-pokemon' | 'deck-out'
+
+/**
+ * How the game ended. `winner` is null for a draw (both players won at once) and, in solo, for a
+ * deck-out, which the single player loses. `reasons` are the win conditions met: the winner's, or
+ * in a draw both players'.
+ */
+export type GameResult = { winner: number | null; reasons: WinReason[] }
+
+/** Whether this player's turn began with an empty deck: it is their turn, nothing was drawn, and there is nothing to draw. */
+function deckedOut(state: GameState, player: number): boolean {
+  const p = state.players[player]
+  return currentPlayer(state) === player && p.deck.length === 0 && p.turnCounts.cardsDrawn === 0
+}
+
+/** Ways a player has won: all their Prize cards taken, the opponent has no Pokémon in play, or the opponent decked out. */
+function winsFor(state: GameState, player: number): WinReason[] {
+  const p = state.players[player]
+  const out: WinReason[] = []
+  if (p.prizes.length === 0 && p.prizesTaken > 0) out.push('prizes')
+  if (state.mode === 'versus') {
+    const other = opponentOf(player)
+    if (allPokemonInPlay(state, other).length === 0) out.push('no-pokemon')
+    if (deckedOut(state, other)) out.push('deck-out')
+  }
+  return out
+}
+
+/**
+ * The result of the game, or null while it goes on. Derived, not stored, so moving cards back
+ * clears it. Sudden Death is out of scope: a draw is just a draw.
+ */
+export function gameResult(state: GameState): GameResult | null {
+  if (state.phase !== 'playing') return null
+  if (state.mode === 'solo') {
+    if (winsFor(state, 0).includes('prizes')) return { winner: 0, reasons: ['prizes'] }
+    return deckedOut(state, 0) ? { winner: null, reasons: ['deck-out'] } : null
+  }
+  const wins = state.players.map((_, i) => winsFor(state, i))
+  if (wins[0].length > 0 && wins[1].length > 0) return { winner: null, reasons: [...new Set([...wins[0], ...wins[1]])] }
+  const winner = wins.findIndex((w) => w.length > 0)
+  return winner < 0 ? null : { winner, reasons: wins[winner] }
+}
+
 /** Cards per pile, plus Pokémon in the Active Spot / on the Bench and 0 or 1 for the Stadium. */
 export function zoneCounts(state: GameState, player = 0): Record<Zone, number> {
   const p = state.players[player]

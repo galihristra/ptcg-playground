@@ -13,7 +13,7 @@ export const UID_PREFIX = ['', 'b:'] as const
 /** The index of the player who owns a card, from its uid. */
 export const ownerOfUid = (uid: string): number => (uid.startsWith(UID_PREFIX[1]) ? 1 : 0)
 
-export const emptyTurnCounts = (): TurnCounts => ({ energyAttached: 0, supportersPlayed: 0, retreats: 0, stadiumsPlayed: 0, sameNameStadiums: 0 })
+export const emptyTurnCounts = (): TurnCounts => ({ energyAttached: 0, supportersPlayed: 0, retreats: 0, stadiumsPlayed: 0, sameNameStadiums: 0, cardsDrawn: 0 })
 
 export const emptyPlayer = (name = 'Player', deckEntries: DeckEntry[] = []): PlayerState => ({
   name,
@@ -30,6 +30,8 @@ export const emptyPlayer = (name = 'Player', deckEntries: DeckEntry[] = []): Pla
   turnCounts: emptyTurnCounts(),
   mulligans: 0,
   prizesTaken: 0,
+  mulliganBonus: 0,
+  pendingPrizes: 0,
 })
 
 /**

@@ -113,7 +113,7 @@ describe('turns', () => {
   })
 
   it('resets both players’ turn counters at the end of a turn', () => {
-    const state = patchPlayer(started(), { turnCounts: { energyAttached: 1, supportersPlayed: 1, retreats: 0, stadiumsPlayed: 0, sameNameStadiums: 0 } })
+    const state = patchPlayer(started(), { turnCounts: { energyAttached: 1, supportersPlayed: 1, retreats: 0, stadiumsPlayed: 0, sameNameStadiums: 0, cardsDrawn: 0 } })
     const after = run(state, { type: 'END_TURN' })
     expect(after.players.every((p) => p.turnCounts.energyAttached === 0 && p.turnCounts.supportersPlayed === 0)).toBe(true)
   })

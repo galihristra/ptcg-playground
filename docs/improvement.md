@@ -2,7 +2,7 @@
 
 This plan builds on PR #8, which adds the two-player hot-seat versus mode and the full-screen playmat. It lists what is missing after that PR and proposes an order to build it in.
 
-Status: proposal. Nothing here is implemented yet.
+Status: in progress. Done: 1.1, 1.2, 1.3, 3.3, 4.1. The rest is a proposal.
 
 ## Principles
 
@@ -26,6 +26,8 @@ The goal is that a full versus game can be played from setup to a winner without
 - UI: while a player's `mulliganBonus` is above 0, show a "Draw extra cards (up to N)" control on that player's side, and a "Skip" button that sets it to 0.
 - Tests: the bonus is set correctly for one-sided and two-sided mulligans, a draw can't go above the bonus, and the deck running out is handled.
 
+Done. The control sits in the action panel, labelled with the player's name, with the other prompts from 1.2.
+
 ### 1.2 Prize cards after a Knock Out
 
 **Problem.** `KNOCK_OUT` discards the Pokémon, but taking Prize cards and promoting a new Active Pokémon are left entirely to the player.
@@ -35,6 +37,8 @@ The goal is that a full versus game can be played from setup to a winner without
 - Selector: `needsPromotion(state, player)` is true when the player has no Active Pokémon but has Benched Pokémon during `playing`.
 - UI: after a Knock Out, the action panel shows "Take N Prize cards" for the opponent and "Choose a new Active Pokémon" for the owner, with the Bench Pokémon highlighted as targets (reusing the `pending` targeting style).
 - Warning: `prizes-not-taken` when `pendingPrizes > 0` at End turn.
+
+Done, with two additions: `TAKE_PENDING_PRIZES` takes everything owed as one action (one log line, one undo step later), and `SKIP_PENDING_PRIZES` clears what is owed after a mistaken Knock Out. The `prizes-not-taken` warning shows from the Knock Out on rather than only after End turn: warnings are derived from state, and tracking the turn of the Knock Out wasn't worth the extra field.
 
 ### 1.3 Detect a winner
 
@@ -48,6 +52,8 @@ The goal is that a full versus game can be played from setup to a winner without
 - If both players win at the same time, report a draw. Sudden Death is out of scope.
 - UI: a banner over the board with the result and buttons for "Keep playing" (dismiss) and "Restart". It is derived, not stored, so moving cards back clears it.
 - In solo, only `prizes` and `deck-out` apply.
+
+Done as `gameResult(state): { winner: number | null; reasons: WinReason[] } | null`. `winner` is null for a draw, and in solo for a deck-out loss. The `cardsDrawn` counter from 1.4 was added for deck-out: a player decks out when it is their turn, their deck is empty and they haven't drawn yet.
 
 ### 1.4 Turn reminders
 
@@ -105,7 +111,7 @@ Save `{ game, past }` to `sessionStorage` after each dispatch (debounced), and r
 
 ### 3.3 Run the conservation check in dev
 
-In `playtestStore.dispatch`, call `assertConservation(next)` when `import.meta.env.DEV` is true and log the error to the console with the action that caused it. It stays out of production builds.
+In `playtestStore.dispatch`, call `assertConservation(next)` when `import.meta.env.DEV` is true and log the error to the console with the action that caused it. It stays out of production builds. Done.
 
 ### 3.4 Store the card owner explicitly
 
@@ -124,7 +130,7 @@ At 762 lines it is hard to change safely. Move the pieces into `src/features/pla
 - `PilePopup.tsx`, `CardMenu.tsx`, `Sidebar.tsx` (warnings and log)
 - `useBoard.ts`: the selection, targeting and dispatch logic, now the `Board` object
 
-No change in behaviour. Do this **before** phase 1's UI work so those changes land in small files.
+Done. The split also added `ActionPanel.tsx` (action buttons and the selected-card summary), `PlaytestHeader.tsx` and `ui.ts` (shared class names and `subtitle`). No change in behaviour. Do this **before** phase 1's UI work so those changes land in small files.
 
 ### 4.2 Component tests
 

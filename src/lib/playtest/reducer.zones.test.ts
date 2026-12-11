@@ -341,10 +341,10 @@ describe('FLIP_COIN', () => {
 describe('END_TURN', () => {
   it('advances the turn, resets turnCounts and leaves everything else alone', () => {
     const base = playing()
-    const before = patchPlayer(base, { turnCounts: { energyAttached: 1, supportersPlayed: 2, retreats: 1, stadiumsPlayed: 1, sameNameStadiums: 1 } })
+    const before = patchPlayer(base, { turnCounts: { energyAttached: 1, supportersPlayed: 2, retreats: 1, stadiumsPlayed: 1, sameNameStadiums: 1, cardsDrawn: 3 } })
     const after = reduce(before, { type: 'END_TURN' })
     expect(after.turn).toBe(2)
-    expect(after.players[0].turnCounts).toEqual({ energyAttached: 0, supportersPlayed: 0, retreats: 0, stadiumsPlayed: 0, sameNameStadiums: 0 })
+    expect(after.players[0].turnCounts).toEqual({ energyAttached: 0, supportersPlayed: 0, retreats: 0, stadiumsPlayed: 0, sameNameStadiums: 0, cardsDrawn: 0 })
     expect(lastLog(after)).toBe('Turn 2.')
     expect({ ...patchPlayer(after, { turnCounts: before.players[0].turnCounts }), turn: before.turn, log: before.log }).toEqual(before)
     const { turnCounts: _a, ...restAfter } = after.players[0]

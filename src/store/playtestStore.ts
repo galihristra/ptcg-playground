@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { assertConservation } from '../lib/playtest/invariants'
 import { reduce } from '../lib/playtest/reducer'
 import { randomSeed } from '../lib/playtest/rng'
 import { createGame, createVersusGame, type PlayerDeck } from '../lib/playtest/setup'
@@ -16,6 +17,15 @@ interface PlaytestState {
   exit: () => void
 }
 
+/** Dev only: reports a card that was created, lost, duplicated or moved to the wrong side, with the action that did it. */
+function checkConservation(game: GameState, action: Action): void {
+  try {
+    assertConservation(game)
+  } catch (error) {
+    console.error('[playtest] invariant broken after action', action, error)
+  }
+}
+
 export const usePlaytestStore = create<PlaytestState>((set) => ({
   game: null,
   start: (entries, seed, name) => set({ game: createGame(entries, seed ?? randomSeed(), name) }),
@@ -25,7 +35,9 @@ export const usePlaytestStore = create<PlaytestState>((set) => ({
       if (!s.game) return s
       const game = reduce(s.game, action)
       // The reducer returns the same reference for a no-op, so subscribers don't re-render.
-      return game === s.game ? s : { game }
+      if (game === s.game) return s
+      if (import.meta.env.DEV) checkConservation(game, action)
+      return { game }
     }),
   exit: () => set({ game: null }),
 }))
