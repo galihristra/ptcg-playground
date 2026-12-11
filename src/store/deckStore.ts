@@ -18,10 +18,14 @@ interface DeckState {
   removeCard: (cardId: string) => void
   setCount: (cardId: string, count: number) => void
   clearDeck: () => void
-  renameDeck: (name: string) => void
-  duplicateDeck: () => void
-  newDeck: () => void
-  deleteDeck: () => void
+  /** Renames deck `id`, or the active deck. */
+  renameDeck: (name: string, id?: string) => void
+  /** Copies deck `id` (or the active deck), makes the copy active and returns its id. */
+  duplicateDeck: (id?: string) => string
+  /** Adds an empty deck, makes it active and returns its id. */
+  newDeck: () => string
+  /** Deletes deck `id` (or the active deck). Deleting the last deck leaves a fresh empty one. */
+  deleteDeck: (id?: string) => void
   selectDeck: (id: string) => void
   replaceEntries: (entries: DeckEntry[], name?: string) => void
   /** Swaps in fresher snapshots of cards already saved, in every deck. Counts and deck order are untouched. */
@@ -42,7 +46,7 @@ function initial(): Pick<DeckState, 'decks' | 'activeId'> {
 
 export const useDeckStore = create<DeckState>()(
   persist(
-    (set) => {
+    (set, get) => {
       /** Applies `fn` to the active deck's entries. */
       const editEntries = (fn: (entries: Record<string, DeckEntry>) => Record<string, DeckEntry>) =>
         set((s) => {
@@ -70,25 +74,32 @@ export const useDeckStore = create<DeckState>()(
             return count > 0 ? { ...rest, [cardId]: { ...current, count } } : rest
           }),
         clearDeck: () => editEntries(() => ({})),
-        renameDeck: (name) =>
-          set((s) => ({ decks: { ...s.decks, [s.activeId]: { ...s.decks[s.activeId], name, updatedAt: Date.now() } } })),
-        duplicateDeck: () =>
+        renameDeck: (name, id) =>
           set((s) => {
-            const source = s.decks[s.activeId]
-            const copy: Deck = { ...source, id: newId(), name: `${source.name} (copy)`, updatedAt: Date.now() }
-            return { decks: { ...s.decks, [copy.id]: copy }, activeId: copy.id }
+            const deck = s.decks[id ?? s.activeId]
+            if (!deck) return s
+            return { decks: { ...s.decks, [deck.id]: { ...deck, name, updatedAt: Date.now() } } }
           }),
-        newDeck: () =>
+        duplicateDeck: (id) => {
+          const source = get().decks[id ?? get().activeId]
+          if (!source) return get().activeId
+          const copy: Deck = { ...source, id: newId(), name: `${source.name} (copy)`, updatedAt: Date.now() }
+          set((s) => ({ decks: { ...s.decks, [copy.id]: copy }, activeId: copy.id }))
+          return copy.id
+        },
+        newDeck: () => {
+          const deck = emptyDeck()
+          set((s) => ({ decks: { ...s.decks, [deck.id]: deck }, activeId: deck.id }))
+          return deck.id
+        },
+        deleteDeck: (id) =>
           set((s) => {
-            const deck = emptyDeck()
-            return { decks: { ...s.decks, [deck.id]: deck }, activeId: deck.id }
-          }),
-        deleteDeck: () =>
-          set((s) => {
-            const { [s.activeId]: _removed, ...rest } = s.decks
+            const target = id ?? s.activeId
+            if (!s.decks[target]) return s
+            const { [target]: _removed, ...rest } = s.decks
             const remaining = Object.values(rest).sort((a, b) => b.updatedAt - a.updatedAt)
             if (remaining.length === 0) return initial()
-            return { decks: rest, activeId: remaining[0].id }
+            return { decks: rest, activeId: rest[s.activeId] ? s.activeId : remaining[0].id }
           }),
         selectDeck: (id) => set((s) => (s.decks[id] ? { activeId: id } : s)),
         replaceEntries: (list, name) =>

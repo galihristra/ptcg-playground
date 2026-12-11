@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { getCard } from '../../lib/cards'
 import { checkStandardLegality } from '../../lib/legality'
 import { refreshCards } from '../../lib/playtest/hydrate'
+import { navigate, paths } from '../../lib/router'
 import type { Category } from '../../lib/types'
 import { canAddCopy, DECK_SIZE, isAceSpec, totalCards, validateDeck, type DeckEntry } from '../../lib/validation'
 import { useActiveDeck, useDeckStore } from '../../store/deckStore'
@@ -64,7 +65,7 @@ export function DeckPanel() {
             id="deck-select"
             className="h-8 min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-2 text-sm"
             value={deck.id}
-            onChange={(e) => store.selectDeck(e.target.value)}
+            onChange={(e) => navigate(paths.deck(e.target.value))}
           >
             {deckList.map((d) => (
               <option key={d.id} value={d.id}>
@@ -72,7 +73,7 @@ export function DeckPanel() {
               </option>
             ))}
           </select>
-          <button type="button" className={smallBtn} onClick={store.newDeck}>
+          <button type="button" className={smallBtn} onClick={() => navigate(paths.deck(store.newDeck()))}>
             New
           </button>
         </div>
@@ -104,13 +105,16 @@ export function DeckPanel() {
           <button type="button" className={smallBtn} disabled={empty} onClick={() => setDialog('export')}>
             Export
           </button>
-          <button type="button" className={smallBtn} onClick={store.duplicateDeck}>
+          <button type="button" className={smallBtn} onClick={() => navigate(paths.deck(store.duplicateDeck(deck.id)))}>
             Duplicate
           </button>
           <button type="button" className={smallBtn} disabled={empty} onClick={() => confirmThen('Remove every card from this deck?', store.clearDeck)}>
             Clear
           </button>
-          <button type="button" className={`${smallBtn} text-red-300`} onClick={() => confirmThen(`Delete “${deck.name}”?`, store.deleteDeck)}>
+          <button type="button" className={`${smallBtn} text-red-300`} onClick={() => confirmThen(`Delete “${deck.name}”?`, () => {
+                store.deleteDeck(deck.id)
+                navigate(paths.home())
+              })}>
             Delete
           </button>
         </div>

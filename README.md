@@ -16,6 +16,9 @@ npm run build
 - **Browse**: name, category, type, stage, HP range, set and rarity filters, run server-side.
   "Standard only" (on by default) limits results to legal cards, including older printings of
   Trainer and Energy cards that have a Standard reprint.
+- **My decks** (`#/`): the landing page lists every saved deck with a thumbnail, card count and
+  last-modified date, sortable by name or date. "New deck" or a row opens the builder at
+  `#/decks/<id>`. Routing is hash-based (`src/lib/router.ts`), so it works on any static host.
 - **Deck**: add/remove with steppers, grouped Pokémon / Trainer / Energy, live validation,
   multiple saved decks (new, rename, duplicate, clear, delete).
 - **Import / export**: PTCG Live-style text lists. Lines that can't be matched are listed.

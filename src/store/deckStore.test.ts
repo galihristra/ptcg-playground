@@ -77,3 +77,30 @@ describe('deckStore', () => {
     expect(useDeckStore.getState().decks).toBe(before)
   })
 })
+
+describe('deckStore by id', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('newDeck and duplicateDeck return the new id', () => {
+    const id = useDeckStore.getState().newDeck()
+    expect(useDeckStore.getState().activeId).toBe(id)
+    const copy = useDeckStore.getState().duplicateDeck(id)
+    expect(useDeckStore.getState().decks[copy].name).toBe('New deck (copy)')
+    expect(useDeckStore.getState().activeId).toBe(copy)
+  })
+
+  it('deleting another deck keeps the active one', () => {
+    const other = useDeckStore.getState().newDeck()
+    const active = useDeckStore.getState().newDeck()
+    useDeckStore.getState().deleteDeck(other)
+    expect(useDeckStore.getState().decks[other]).toBeUndefined()
+    expect(useDeckStore.getState().activeId).toBe(active)
+  })
+
+  it('renames a deck by id', () => {
+    const id = useDeckStore.getState().newDeck()
+    useDeckStore.getState().newDeck()
+    useDeckStore.getState().renameDeck('Renamed', id)
+    expect(useDeckStore.getState().decks[id].name).toBe('Renamed')
+  })
+})
