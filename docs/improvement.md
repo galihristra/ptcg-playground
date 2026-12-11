@@ -2,7 +2,7 @@
 
 This plan builds on PR #8, which adds the two-player hot-seat versus mode and the full-screen playmat. It lists what is missing after that PR and proposes an order to build it in.
 
-Status: proposal. Nothing here is implemented yet.
+Status: in progress. Done: 3.3, 4.1. The rest is a proposal.
 
 ## Principles
 
@@ -105,7 +105,7 @@ Save `{ game, past }` to `sessionStorage` after each dispatch (debounced), and r
 
 ### 3.3 Run the conservation check in dev
 
-In `playtestStore.dispatch`, call `assertConservation(next)` when `import.meta.env.DEV` is true and log the error to the console with the action that caused it. It stays out of production builds.
+In `playtestStore.dispatch`, call `assertConservation(next)` when `import.meta.env.DEV` is true and log the error to the console with the action that caused it. It stays out of production builds. Done.
 
 ### 3.4 Store the card owner explicitly
 
@@ -124,7 +124,7 @@ At 762 lines it is hard to change safely. Move the pieces into `src/features/pla
 - `PilePopup.tsx`, `CardMenu.tsx`, `Sidebar.tsx` (warnings and log)
 - `useBoard.ts`: the selection, targeting and dispatch logic, now the `Board` object
 
-No change in behaviour. Do this **before** phase 1's UI work so those changes land in small files.
+Done. The split also added `ActionPanel.tsx` (action buttons and the selected-card summary), `PlaytestHeader.tsx` and `ui.ts` (shared class names and `subtitle`). No change in behaviour. Do this **before** phase 1's UI work so those changes land in small files.
 
 ### 4.2 Component tests
 
