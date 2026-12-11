@@ -1,6 +1,9 @@
 // Playtest engine state model. Everything here is plain serializable data (no Maps, Sets, classes
 // or functions) so a game can be snapshotted for undo, dumped to JSON and compared in tests.
 // Scope is the current Standard format only: no VSTAR/GX markers or other legacy mechanics.
+//
+// Card ownership: player 0's uids are `${card.id}#${n}`, player 1's carry a `b:` prefix. Cards never
+// change sides, so an action that names a card (or a Pokémon in play) acts on that card's owner.
 
 import type { Card } from '../types'
 import type { DeckEntry } from '../validation'
@@ -36,18 +39,6 @@ export type PokemonInPlay = {
   evolutionsOnTurn: number
 }
 
-export type PlayerState = {
-  /** Index 0 is the top of the deck. */
-  deck: CardInstance[]
-  hand: CardInstance[]
-  prizes: CardInstance[]
-  discard: CardInstance[]
-  lostZone: CardInstance[]
-  stadium: CardInstance | null
-  active: PokemonInPlay | null
-  bench: PokemonInPlay[]
-}
-
 /** Per-turn counters, reset by END_TURN. Counters (not booleans) so a second play in a turn is visible to warnings. */
 export type TurnCounts = {
   energyAttached: number
@@ -62,27 +53,58 @@ export type LogEntry = {
   /** 1-based sequence number. */
   n: number
   text: string
+  /** Index of the player the entry is about. Only set in a versus game. */
+  player?: number
 }
 
-export type GameState = {
-  phase: 'setup' | 'playing'
-  /** Zones live under `player` so a two-player mode can later become `players: [...]`. */
-  player: PlayerState
-  /** 0 during setup, 1+ once playing. */
-  turn: number
+export type PlayerState = {
+  /** Shown in versus games, e.g. the deck name. */
+  name: string
+  /** The deck this player's cards came from, so RESET stays pure. */
+  deckEntries: DeckEntry[]
+  /** Index 0 is the top of the deck. */
+  deck: CardInstance[]
+  hand: CardInstance[]
+  prizes: CardInstance[]
+  discard: CardInstance[]
+  lostZone: CardInstance[]
+  /**
+   * The Stadium this player put into play. There is only one Stadium spot on the table, so at most
+   * one player has one; it is kept on its owner's side so it goes to the owner's discard pile.
+   */
+  stadium: CardInstance | null
+  active: PokemonInPlay | null
+  bench: PokemonInPlay[]
+  /** null until START_GAME. */
   goingFirst: boolean | null
   turnCounts: TurnCounts
   mulligans: number
   /** Prize cards that have left the prize zone. Expected prizes remaining = 6 - prizesTaken. */
   prizesTaken: number
-  /** Number for the next PokemonInPlay slot id. */
+}
+
+/**
+ * 'solo' plays one deck alone (goldfishing). 'versus' is hot-seat: one person plays both decks,
+ * player 0 and player 1, taking turns.
+ */
+export type GameMode = 'solo' | 'versus'
+
+export type GameState = {
+  mode: GameMode
+  phase: 'setup' | 'playing'
+  /** One player in solo, two in versus. Every card stays on its owner's side. */
+  players: PlayerState[]
+  /**
+   * 0 during setup, 1+ once playing. Counts every turn of the game: in versus, turn 1 belongs to the
+   * player going first, turn 2 to the other player, and so on.
+   */
+  turn: number
+  /** Number for the next PokemonInPlay slot id. Shared by both players so slot ids stay unique. */
   nextSlot: number
   /** PRNG state (unsigned 32-bit). Every shuffle and coin flip consumes and updates it. */
   rng: number
   /** Every uid in the game, for the conservation invariant. */
   initialUids: string[]
-  /** The deck this game was built from, so RESET stays pure. */
-  deckEntries: DeckEntry[]
   log: LogEntry[]
 }
 
@@ -91,14 +113,15 @@ export type GameState = {
  * either a slot id or the uid of any card in that Pokémon's stack or attachments.
  */
 export type Action =
-  // setup
-  | { type: 'MULLIGAN' }
+  // setup. `player` defaults to player 0.
+  | { type: 'MULLIGAN'; player?: number }
   | { type: 'PLACE_OPENING'; active: string; bench: string[] }
+  /** `goingFirst` is for player 0; in versus the other player goes second, and the other way round. */
   | { type: 'START_GAME'; goingFirst: boolean }
-  // generic movement
-  | { type: 'DRAW'; count: number }
+  // generic movement. `player` defaults to the player whose turn it is.
+  | { type: 'DRAW'; count: number; player?: number }
   | { type: 'MOVE'; uid: string; to: Zone; position?: 'top' | 'bottom' }
-  | { type: 'SHUFFLE_DECK' }
+  | { type: 'SHUFFLE_DECK'; player?: number }
   | { type: 'PUT_ON_BOTTOM'; uids: string[] }
   | { type: 'TAKE_PRIZE'; uid: string }
   // playing cards
@@ -108,6 +131,8 @@ export type Action =
   | { type: 'PLAY_TRAINER'; uid: string }
   | { type: 'RETREAT'; benchTarget: string }
   | { type: 'PROMOTE'; benchTarget: string }
+  /** Swaps a Benched Pokémon into the Active Spot because of a card effect (Switch, Boss's Orders). Unlike RETREAT it is not counted. */
+  | { type: 'SWITCH'; benchTarget: string }
   | { type: 'KNOCK_OUT'; target: string }
   // markers
   | { type: 'ADD_DAMAGE'; target: string; amount: number }
@@ -137,6 +162,8 @@ export type WarningCode =
 
 /** A soft rule violation. Warnings are derived from state and never block an action. */
 export type Warning = {
+  /** The player the warning is about. */
+  player: number
   code: WarningCode
   message: string
   relatedUids?: string[]

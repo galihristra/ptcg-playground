@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { engineDeck, entry, pokemon, stage1 } from '../testUtils'
 import { reduce } from './reducer'
 import { createGame } from './setup'
-import { handGame } from './testGame'
+import { handGame, patchPlayer } from './testGame'
 import type { Action, GameState, WarningCode } from './types'
 import { computeWarnings } from './warnings'
 
@@ -64,7 +64,7 @@ describe('no-basic-in-setup-hand', () => {
 
   it('does not warn when the hand has a Basic, once a Pokémon is placed, or once playing', () => {
     expect(codes(createGame([entry(pokemon('Pikachu'), 10)], 1))).not.toContain('no-basic-in-setup-hand')
-    const placed = reduce(noBasics, { type: 'PLACE_OPENING', active: noBasics.player.hand[0].uid, bench: [] })
+    const placed = reduce(noBasics, { type: 'PLACE_OPENING', active: noBasics.players[0].hand[0].uid, bench: [] })
     expect(codes(placed)).not.toContain('no-basic-in-setup-hand')
     expect(codes(reduce(noBasics, { type: 'START_GAME', goingFirst: true }))).not.toContain('no-basic-in-setup-hand')
   })
@@ -84,7 +84,7 @@ describe('multiple-supporters', () => {
 describe('supporter-first-turn', () => {
   const firstTurn = (goingFirst: boolean) => {
     const { state, hand } = game('Research')
-    return reduce({ ...state, turn: 1, goingFirst }, { type: 'PLAY_TRAINER', uid: hand[0] })
+    return reduce({ ...patchPlayer(state, { goingFirst }), turn: 1 }, { type: 'PLAY_TRAINER', uid: hand[0] })
   }
 
   it('warns for a Supporter on turn 1 when going first', () => {
@@ -108,9 +108,9 @@ describe('multiple-energy-attachments', () => {
 
   it('does not warn for Energy attached from other zones or moved with MOVE', () => {
     const { state, hand } = game('Seedling', ENERGY)
-    const fromDeck = state.player.deck.filter((c) => c.card.category === 'Energy').slice(0, 2)
+    const fromDeck = state.players[0].deck.filter((c) => c.card.category === 'Energy').slice(0, 2)
     const after = run(state, { type: 'PLAY_TO_BENCH', uid: hand[0] }, { type: 'ATTACH', uid: hand[1], target: 'p1' }, { type: 'ATTACH', uid: fromDeck[0].uid, target: 'p1' }, { type: 'ATTACH', uid: fromDeck[1].uid, target: 'p1' })
-    expect(after.player.bench[0].attached).toHaveLength(3)
+    expect(after.players[0].bench[0].attached).toHaveLength(3)
     expect(codes(after)).toEqual([])
   })
 })
@@ -143,10 +143,10 @@ describe('multiple-stadiums and duplicate-stadium-name', () => {
   it('does not warn for a Stadium with a different name on a later turn', () => {
     const { state, hand } = game('Arena', 'Arena')
     const first = reduce(state, { type: 'PLAY_TRAINER', uid: hand[0] })
-    const other = first.player.hand[0]
-    const renamed: GameState = { ...first, player: { ...first.player, hand: [{ ...other, card: { ...other.card, name: 'Colosseum' } }] } }
+    const other = first.players[0].hand[0]
+    const renamed: GameState = patchPlayer(first, { hand: [{ ...other, card: { ...other.card, name: 'Colosseum' } }] })
     const after = run(renamed, { type: 'END_TURN' }, { type: 'PLAY_TRAINER', uid: hand[1] })
-    expect(after.player.stadium?.card.name).toBe('Colosseum')
+    expect(after.players[0].stadium?.card.name).toBe('Colosseum')
     expect(codes(after)).toEqual([])
   })
 })
@@ -170,15 +170,15 @@ describe('evolve-mismatch', () => {
   it('does not warn for the right evolution, ignoring case and accents', () => {
     expect(codes(evolved('Seedling', 'Sprout').state)).toEqual([])
     const { state } = evolved('Seedling', 'Sprout')
-    const slot = state.player.bench[0]
-    const accented: GameState = { ...state, player: { ...state.player, bench: [{ ...slot, stack: [{ ...slot.stack[0], card: { ...slot.stack[0].card, name: 'Séedling' } }, { ...slot.stack[1], card: { ...slot.stack[1].card, evolveFrom: 'SEEDLING' } }] }] } }
+    const slot = state.players[0].bench[0]
+    const accented: GameState = patchPlayer(state, { bench: [{ ...slot, stack: [{ ...slot.stack[0], card: { ...slot.stack[0].card, name: 'Séedling' } }, { ...slot.stack[1], card: { ...slot.stack[1].card, evolveFrom: 'SEEDLING' } }] }] })
     expect(codes(accented)).toEqual([])
   })
 
   it('is skipped when evolveFrom is unknown', () => {
     const { state } = evolved('Pebble', 'Sprout')
-    const slot = state.player.bench[0]
-    const unknown: GameState = { ...state, player: { ...state.player, bench: [{ ...slot, stack: [slot.stack[0], { ...slot.stack[1], card: { ...slot.stack[1].card, evolveFrom: undefined } }] }] } }
+    const slot = state.players[0].bench[0]
+    const unknown: GameState = patchPlayer(state, { bench: [{ ...slot, stack: [slot.stack[0], { ...slot.stack[1], card: { ...slot.stack[1].card, evolveFrom: undefined } }] }] })
     expect(codes(unknown)).toEqual([])
   })
 })
@@ -200,7 +200,7 @@ describe('evolve-same-turn', () => {
     const { state, hand } = game('Seedling', 'Sprout')
     const benched = reduce({ ...state, turn: 0 }, { type: 'PLAY_TO_BENCH', uid: hand[0] })
     const after = reduce({ ...benched, turn: 1 }, { type: 'EVOLVE', uid: hand[1], target: 'p1' })
-    expect(find(after, 'evolve-same-turn')?.message).toBe("Sprout was evolved too early: Pokémon can't evolve on the first turn.")
+    expect(find(after, 'evolve-same-turn')?.message).toBe("Sprout was evolved too early: Pokémon can't evolve on the player's first turn.")
   })
 
   it('does not warn for one evolution per turn on a Pokémon that was already in play, and clears next turn', () => {
@@ -217,21 +217,21 @@ describe('evolve-same-turn', () => {
 describe('prize-count', () => {
   it('does not warn while Prize cards are taken normally', () => {
     const { state } = game()
-    const after = run(state, { type: 'TAKE_PRIZE', uid: state.player.prizes[0].uid }, { type: 'TAKE_PRIZE', uid: state.player.prizes[1].uid })
-    expect(after.player.prizes).toHaveLength(4)
+    const after = run(state, { type: 'TAKE_PRIZE', uid: state.players[0].prizes[0].uid }, { type: 'TAKE_PRIZE', uid: state.players[0].prizes[1].uid })
+    expect(after.players[0].prizes).toHaveLength(4)
     expect(codes(after)).toEqual([])
   })
 
   it('warns for more than 6 Prize cards', () => {
     const { state } = game()
-    const after = reduce(state, { type: 'MOVE', uid: state.player.deck[0].uid, to: 'prizes' })
+    const after = reduce(state, { type: 'MOVE', uid: state.players[0].deck[0].uid, to: 'prizes' })
     expect(find(after, 'prize-count')?.message).toBe('7 Prize cards. There should never be more than 6.')
   })
 
   it('warns when fewer Prize cards are left than expected', () => {
     const { state } = game()
-    const prize = state.player.prizes[0]
-    const lost: GameState = { ...state, player: { ...state.player, prizes: state.player.prizes.slice(1), discard: [prize] } }
+    const prize = state.players[0].prizes[0]
+    const lost: GameState = patchPlayer(state, { prizes: state.players[0].prizes.slice(1), discard: [prize] })
     expect(find(lost, 'prize-count')?.message).toBe('5 Prize cards left, but 6 expected after taking 0.')
   })
 

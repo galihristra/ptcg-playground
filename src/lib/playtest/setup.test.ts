@@ -46,56 +46,58 @@ describe('expandDeck', () => {
 describe('createGame', () => {
   it('draws 7 and leaves 53 in the deck, in the setup phase', () => {
     const game = createGame(legalDeck(), 1)
-    expect(game.player.hand).toHaveLength(7)
-    expect(game.player.deck).toHaveLength(53)
-    expect(game).toMatchObject({ phase: 'setup', turn: 0, goingFirst: null, mulligans: 0, prizesTaken: 0, nextSlot: 1 })
-    expect(game.turnCounts).toEqual({ energyAttached: 0, supportersPlayed: 0, retreats: 0, stadiumsPlayed: 0, sameNameStadiums: 0 })
-    expect(game.player).toMatchObject({ prizes: [], discard: [], lostZone: [], stadium: null, active: null, bench: [] })
+    expect(game.players[0].hand).toHaveLength(7)
+    expect(game.players[0].deck).toHaveLength(53)
+    expect(game).toMatchObject({ mode: 'solo', phase: 'setup', turn: 0, nextSlot: 1 })
+    expect(game.players).toHaveLength(1)
+    expect(game.players[0]).toMatchObject({ name: 'Player', goingFirst: null, mulligans: 0, prizesTaken: 0 })
+    expect(game.players[0].turnCounts).toEqual({ energyAttached: 0, supportersPlayed: 0, retreats: 0, stadiumsPlayed: 0, sameNameStadiums: 0 })
+    expect(game.players[0]).toMatchObject({ prizes: [], discard: [], lostZone: [], stadium: null, active: null, bench: [] })
     expect(game.log).toEqual([{ n: 1, text: 'Shuffled the deck (60 cards) and drew 7.' }])
   })
 
   it('records every uid exactly once across hand and deck', () => {
     const game = createGame(engineDeck(), 5)
     expect(game.initialUids).toHaveLength(60)
-    expect(uids([...game.player.hand, ...game.player.deck]).sort()).toEqual(game.initialUids.slice().sort())
+    expect(uids([...game.players[0].hand, ...game.players[0].deck]).sort()).toEqual(game.initialUids.slice().sort())
   })
 
   it('is identical for the same deck and seed', () => {
     const deck = engineDeck()
     expect(createGame(deck, 77)).toEqual(createGame(deck, 77))
-    expect(uids(createGame(deck.slice().reverse(), 77).player.deck)).toEqual(uids(createGame(deck, 77).player.deck))
+    expect(uids(createGame(deck.slice().reverse(), 77).players[0].deck)).toEqual(uids(createGame(deck, 77).players[0].deck))
   })
 
   it('gives a different order for a different seed', () => {
     const deck = engineDeck()
     const a = createGame(deck, 1)
     const b = createGame(deck, 2)
-    expect(uids([...a.player.hand, ...a.player.deck])).not.toEqual(uids([...b.player.hand, ...b.player.deck]))
+    expect(uids([...a.players[0].hand, ...a.players[0].deck])).not.toEqual(uids([...b.players[0].hand, ...b.players[0].deck]))
   })
 
   it('actually shuffles and stores the advanced rng state', () => {
     const deck = engineDeck()
     const game = createGame(deck, 9)
-    expect(uids([...game.player.hand, ...game.player.deck])).not.toEqual(uids(expandDeck(deck)))
+    expect(uids([...game.players[0].hand, ...game.players[0].deck])).not.toEqual(uids(expandDeck(deck)))
     expect(game.rng).not.toBe(9)
     expect(Number.isInteger(game.rng) && game.rng >= 0 && game.rng <= 0xffffffff).toBe(true)
   })
 
   it('keeps the deck entries for RESET', () => {
     const deck = engineDeck()
-    expect(createGame(deck, 3).deckEntries).toBe(deck)
+    expect(createGame(deck, 3).players[0].deckEntries).toBe(deck)
   })
 
   it('draws what exists from a 5-card deck and logs it', () => {
     const game = createGame([entry(pokemon('Pikachu'), 4), entry(basicEnergy(), 1)], 4)
-    expect(game.player.hand).toHaveLength(5)
-    expect(game.player.deck).toHaveLength(0)
+    expect(game.players[0].hand).toHaveLength(5)
+    expect(game.players[0].deck).toHaveLength(0)
     expect(game.log[0].text).toBe('Shuffled the deck. It has only 5 cards, so drew 5 for the opening hand.')
   })
 
   it('handles an empty deck', () => {
     const game = createGame([], 4)
-    expect(game.player.hand).toEqual([])
+    expect(game.players[0].hand).toEqual([])
     expect(game.initialUids).toEqual([])
     expect(game.rng).toBe(4)
   })
