@@ -2,7 +2,7 @@
 // menu is open, and whose side is at the bottom. All game changes go through `dispatch` here.
 
 import { useCallback, useState, type MouseEvent } from 'react'
-import { currentPlayer, findSlot, locate } from '../../lib/playtest/selectors'
+import { currentPlayer, findSlot, locate, needsPromotion } from '../../lib/playtest/selectors'
 import type { Action, GameState, PokemonInPlay } from '../../lib/playtest/types'
 import { usePlaytestStore } from '../../store/playtestStore'
 import { defaultAction, type CardAction } from './cardActions'
@@ -64,8 +64,10 @@ export function useBoard(game: GameState | null) {
     setSelectedUid(uid)
     setMenu({ uid, x: event.clientX, y: event.clientY })
   }
+  /** Clicking a highlighted Pokémon: the target of Evolve or Attach, or else the new Active Pokémon after a Knock Out. */
   const target = (slotId: string) => {
     if (pending) dispatch({ type: pending.kind, uid: pending.uid, target: slotId })
+    else dispatch({ type: 'PROMOTE', benchTarget: slotId })
   }
 
   return {
@@ -92,9 +94,13 @@ export function useBoard(game: GameState | null) {
 /** What every part of the board needs to show cards and act on them. */
 export type Board = ReturnType<typeof useBoard> & { game: GameState }
 
-/** While picking a target, every Pokémon on the card's own side is a target, except the one the card is part of. */
+/**
+ * While picking a target, every Pokémon on the card's own side is a target, except the one the card
+ * is part of. Otherwise, when a player's Active Spot is empty after a Knock Out, their Bench is.
+ */
 export function isTargetable(b: Board, player: number, slot: PokemonInPlay): boolean {
-  if (!b.pending || locate(b.game, b.pending.uid)?.owner !== player) return false
+  if (!b.pending) return needsPromotion(b.game, player) && b.game.players[player].bench.some((s) => s.id === slot.id)
+  if (locate(b.game, b.pending.uid)?.owner !== player) return false
   return findSlot(b.game, b.pending.uid)?.slot.id !== slot.id
 }
 

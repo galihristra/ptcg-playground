@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { locate, opponentOf, stadiumInPlay } from '../../lib/playtest/selectors'
+import { gameResult, locate, opponentOf, stadiumInPlay } from '../../lib/playtest/selectors'
 import { computeWarnings } from '../../lib/playtest/warnings'
 import { validateDeck } from '../../lib/validation'
 import { usePlaytestGame, usePlaytestStore } from '../../store/playtestStore'
@@ -10,6 +10,8 @@ import { ActiveSpot } from './ActiveSpot'
 import { CardButton, EmptySpot } from './CardFace'
 import { CardMenu } from './CardMenu'
 import { actionsFor } from './cardActions'
+import { GameOverBanner } from './GameOverBanner'
+import { GamePrompts } from './GamePrompts'
 import { HandStrip } from './HandStrip'
 import { PilePopup } from './PilePopup'
 import { PlayerRow } from './PlayerRow'
@@ -25,6 +27,8 @@ export default function PlaytestScreen() {
   const [showOpponentHand, setShowOpponentHand] = useState(false)
   /** Below the xl breakpoint the log and warnings open in a drawer instead of a side column. */
   const [logOpen, setLogOpen] = useState(false)
+  /** The game result the player chose to play on from, so the banner stays away until the result changes. */
+  const [dismissedResult, setDismissedResult] = useState<string | null>(null)
 
   const { menu, pending, openPile, closeMenu, cancelPending, closePile, clearSelection } = board
   useEffect(() => {
@@ -66,8 +70,11 @@ export default function PlaytestScreen() {
   const them = opponentOf(me)
   const nameOf = (player: number) => game.players[player]?.name ?? ''
 
-  const restart = () => {
-    if (game.phase === 'setup' || window.confirm(versus ? 'Start over with both decks freshly shuffled?' : 'Start over with a freshly shuffled deck?')) {
+  const result = gameResult(game)
+  const resultKey = result && `${result.winner}:${result.reasons.join()}:${game.turn}`
+
+  const restart = (ask = true) => {
+    if (!ask || game.phase === 'setup' || window.confirm(versus ? 'Start over with both decks freshly shuffled?' : 'Start over with a freshly shuffled deck?')) {
       b.closePile()
       b.setViewer(0)
       b.dispatch({ type: 'RESET' })
@@ -107,11 +114,12 @@ export default function PlaytestScreen() {
         logOpen={logOpen}
         onToggleLog={() => setLogOpen((v) => !v)}
         onExit={exit}
-        onRestart={restart}
+        onRestart={() => restart()}
       />
 
       <div className="flex min-h-0 flex-1">
-        <main className="min-h-0 min-w-0 flex-1 p-2">
+        <main className="relative min-h-0 min-w-0 flex-1 p-2">
+          {result && resultKey !== dismissedResult && <GameOverBanner game={game} result={result} onKeepPlaying={() => setDismissedResult(resultKey)} onRestart={() => restart(false)} />}
           <div
             className={`grid h-full gap-2 ${versus ? 'grid-rows-[minmax(0,6fr)_minmax(0,17fr)_minmax(0,36fr)_minmax(0,17fr)_minmax(0,20fr)]' : 'grid-rows-[minmax(0,42fr)_minmax(0,25fr)_minmax(0,27fr)]'}`}
           >
@@ -167,7 +175,10 @@ export default function PlaytestScreen() {
                         </button>
                       </>
                     ) : (
-                      <p className="text-xs leading-relaxed text-slate-400">{hint}</p>
+                      <>
+                        <GamePrompts b={b} />
+                        <p className="text-xs leading-relaxed text-slate-400">{hint}</p>
+                      </>
                     )}
                   </div>
                 </section>

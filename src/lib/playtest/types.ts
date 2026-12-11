@@ -47,6 +47,8 @@ export type TurnCounts = {
   stadiumsPlayed: number
   /** Stadiums played onto a Stadium with the same name, which the rules do not allow. */
   sameNameStadiums: number
+  /** Cards drawn with DRAW this turn. 0 at the start of a turn, so it also tells whether the turn's draw happened. */
+  cardsDrawn: number
 }
 
 export type LogEntry = {
@@ -81,6 +83,10 @@ export type PlayerState = {
   mulligans: number
   /** Prize cards that have left the prize zone. Expected prizes remaining = 6 - prizesTaken. */
   prizesTaken: number
+  /** Versus: extra cards this player may still draw because the opponent took mulligans. Set by START_GAME. */
+  mulliganBonus: number
+  /** Prize cards this player is owed for Knocking Out a Pokémon and has not taken yet. In solo the Knock Outs are of dummy targets, so the single player is owed them. */
+  pendingPrizes: number
 }
 
 /**
@@ -123,7 +129,14 @@ export type Action =
   | { type: 'MOVE'; uid: string; to: Zone; position?: 'top' | 'bottom' }
   | { type: 'SHUFFLE_DECK'; player?: number }
   | { type: 'PUT_ON_BOTTOM'; uids: string[] }
+  /** Takes one Prize card. Lowers `pendingPrizes` while it is above 0. */
   | { type: 'TAKE_PRIZE'; uid: string }
+  /** Takes every Prize card the player is owed after a Knock Out, from the top of their Prize cards. */
+  | { type: 'TAKE_PENDING_PRIZES'; player: number }
+  /** Forgets the Prize cards the player is owed, e.g. after a mistaken Knock Out. */
+  | { type: 'SKIP_PENDING_PRIZES'; player: number }
+  /** Draws `count` of the extra cards from the opponent's mulligans (0 skips the rest). Never more than `mulliganBonus`. */
+  | { type: 'DRAW_MULLIGAN_BONUS'; player: number; count: number }
   // playing cards
   | { type: 'PLAY_TO_BENCH'; uid: string }
   | { type: 'EVOLVE'; uid: string; target: string }
@@ -159,6 +172,7 @@ export type WarningCode =
   | 'prize-count'
   | 'duplicate-stadium-name'
   | 'non-pokemon-in-play'
+  | 'prizes-not-taken'
 
 /** A soft rule violation. Warnings are derived from state and never block an action. */
 export type Warning = {

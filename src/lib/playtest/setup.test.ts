@@ -51,7 +51,7 @@ describe('createGame', () => {
     expect(game).toMatchObject({ mode: 'solo', phase: 'setup', turn: 0, nextSlot: 1 })
     expect(game.players).toHaveLength(1)
     expect(game.players[0]).toMatchObject({ name: 'Player', goingFirst: null, mulligans: 0, prizesTaken: 0 })
-    expect(game.players[0].turnCounts).toEqual({ energyAttached: 0, supportersPlayed: 0, retreats: 0, stadiumsPlayed: 0, sameNameStadiums: 0 })
+    expect(game.players[0].turnCounts).toEqual({ energyAttached: 0, supportersPlayed: 0, retreats: 0, stadiumsPlayed: 0, sameNameStadiums: 0, cardsDrawn: 0 })
     expect(game.players[0]).toMatchObject({ prizes: [], discard: [], lostZone: [], stadium: null, active: null, bench: [] })
     expect(game.log).toEqual([{ n: 1, text: 'Shuffled the deck (60 cards) and drew 7.' }])
   })

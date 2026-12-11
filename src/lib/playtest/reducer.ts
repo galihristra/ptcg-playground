@@ -2,7 +2,22 @@
 // Invalid actions return the same state reference (see reducer/zones.ts for the logging rule).
 
 import { addDamage, attach, evolve, knockOut, playToBench, playTrainer, promote, retreat, setCondition, switchActive, toggleBurn, togglePoison } from './reducer/board'
-import { coinFlip, draw, endTurn, move, mulligan, placeOpening, putOnBottom, reset, shuffleDeck, startGame, takePrize } from './reducer/zones'
+import {
+  coinFlip,
+  draw,
+  drawMulliganBonus,
+  endTurn,
+  move,
+  mulligan,
+  placeOpening,
+  putOnBottom,
+  reset,
+  shuffleDeck,
+  skipPendingPrizes,
+  startGame,
+  takePendingPrizes,
+  takePrize,
+} from './reducer/zones'
 import type { Action, GameState } from './types'
 
 export function reduce(state: GameState, action: Action): GameState {
@@ -23,6 +38,12 @@ export function reduce(state: GameState, action: Action): GameState {
       return putOnBottom(state, action)
     case 'TAKE_PRIZE':
       return takePrize(state, action)
+    case 'TAKE_PENDING_PRIZES':
+      return takePendingPrizes(state, action)
+    case 'SKIP_PENDING_PRIZES':
+      return skipPendingPrizes(state, action)
+    case 'DRAW_MULLIGAN_BONUS':
+      return drawMulliganBonus(state, action)
     case 'FLIP_COIN':
       return coinFlip(state)
     case 'END_TURN':

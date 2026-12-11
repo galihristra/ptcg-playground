@@ -4,7 +4,8 @@
 // board consistent. Cards never cross sides: a card can only evolve or attach to its owner's Pokémon.
 
 import { normalizeName } from '../../legality'
-import { findSlot, locate, stadiumInPlay, topCard } from '../selectors'
+import { prizeValue } from '../../types'
+import { findSlot, locate, opponentOf, stadiumInPlay, topCard } from '../selectors'
 import type { Action, GameState, PokemonInPlay, SpecialCondition } from '../types'
 import { appendLog, placeCard, plural, takeCard, updateSlot, withCounts, withPlayer } from './helpers'
 
@@ -125,14 +126,19 @@ export function promote(state: GameState, action: Of<'PROMOTE'>): GameState {
 
 /**
  * Sends the whole Pokémon (every card in the stack, then every attachment) to its owner's discard
- * pile. Prizes and promotion are left to the players.
+ * pile. During play the opponent is now owed Prize cards for it (1, 2 for an ex, 3 for a Mega
+ * Evolution ex); in solo the single player is. Taking them and promoting are left to the players.
  */
 export function knockOut(state: GameState, action: Of<'KNOCK_OUT'>): GameState {
   const target = findSlot(state, action.target)
   if (!target) return state
   const cards = [...target.slot.stack, ...target.slot.attached]
   const removed = updateSlot(state, target.slot.id, () => null)
-  const next = withPlayer(removed, target.owner, { discard: [...removed.players[target.owner].discard, ...cards] })
+  let next = withPlayer(removed, target.owner, { discard: [...removed.players[target.owner].discard, ...cards] })
+  if (state.phase === 'playing') {
+    const taker = state.mode === 'solo' ? 0 : opponentOf(target.owner)
+    next = withPlayer(next, taker, { pendingPrizes: next.players[taker].pendingPrizes + prizeValue(topCard(target.slot).card) })
+  }
   return appendLog(next, `${nameOf(target.slot)} was Knocked Out (${plural(cards.length, 'card')} discarded).`, target.owner)
 }
 
