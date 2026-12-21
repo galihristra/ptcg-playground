@@ -2,6 +2,7 @@
 // menu is open, and whose side is at the bottom. All game changes go through `dispatch` here.
 
 import { useCallback, useState, type MouseEvent } from 'react'
+import { choose, isDone, startEffect, toAction, type EffectRun } from '../../lib/playtest/effects/run'
 import { currentPlayer, findSlot, locate, needsPromotion } from '../../lib/playtest/selectors'
 import type { Action, GameState, PokemonInPlay } from '../../lib/playtest/types'
 import { usePlaytestStore } from '../../store/playtestStore'
@@ -24,6 +25,8 @@ export function useBoard(game: GameState | null) {
   const [menu, setMenu] = useState<Menu | null>(null)
   /** The attack dialog for the Active Pokémon of the player whose turn it is. */
   const [attackOpen, setAttackOpen] = useState(false)
+  /** A card effect waiting for a choice in the effect dialog. The game changes once the last choice is made. */
+  const [effect, setEffect] = useState<EffectRun | null>(null)
   /** Versus: whose side is at the bottom. It follows the turn when a turn ends. */
   const [viewer, setViewer] = useState(0)
 
@@ -33,6 +36,7 @@ export function useBoard(game: GameState | null) {
   const closeMenu = useCallback(() => setMenu(null), [])
   const closePile = useCallback(() => setOpenPile(null), [])
   const closeAttack = useCallback(() => setAttackOpen(false), [])
+  const cancelEffect = useCallback(() => setEffect(null), [])
 
   const dispatch = (action: Action) => {
     usePlaytestStore.getState().dispatch(action)
@@ -58,11 +62,19 @@ export function useBoard(game: GameState | null) {
     setPending(null)
     setMenu(null)
     setAttackOpen(false)
+    setEffect(null)
     setSelectedUid(null)
     if (after?.mode === 'versus' && before && after.turn !== before.turn) setViewer(currentPlayer(after))
   }, [])
   const undo = useCallback(() => travel('undo'), [travel])
   const redo = useCallback(() => travel('redo'), [travel])
+  /** Applies an effect as one undoable step as soon as it needs no more choices; otherwise shows its next question. */
+  const resolveEffect = (run: EffectRun | null) => {
+    if (run && isDone(run)) {
+      setEffect(null)
+      dispatch(toAction(run))
+    } else setEffect(run)
+  }
   /** Selecting the Active Pokémon of the player whose turn it is also opens its attacks. */
   const select = (uid: string) => {
     setPending(null)
@@ -78,6 +90,10 @@ export function useBoard(game: GameState | null) {
     if ('run' in action) return dispatch(action.run)
     setMenu(null)
     setSelectedUid(uid)
+    if ('open' in action && action.open === 'EFFECT') {
+      setSelectedUid(null)
+      return resolveEffect(game ? startEffect(game, uid) : null)
+    }
     if ('open' in action) return setAttackOpen(true)
     // Picking a target happens on the board, so a pile that covers it closes.
     setOpenPile(null)
@@ -105,6 +121,10 @@ export function useBoard(game: GameState | null) {
     openPile,
     menu,
     attackOpen,
+    effect,
+    /** Answers the effect's current question; the last answer applies the effect. */
+    chooseEffect: (picks: string[]) => resolveEffect(effect ? choose(effect, picks) : null),
+    cancelEffect,
     viewer,
     setViewer,
     dispatch,

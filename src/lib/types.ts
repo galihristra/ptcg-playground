@@ -94,6 +94,11 @@ export function isMegaEx(card: Pick<Card, 'category' | 'name' | 'suffix'>): bool
   return isPokemonEx(card) && card.name.startsWith('Mega ')
 }
 
+/** Pokémon with a Rule Box: Pokémon ex (Mega ones too), Pokémon V / VSTAR / VMAX, and Radiant Pokémon. */
+export function hasRuleBox(card: Pick<Card, 'category' | 'name' | 'suffix'>): boolean {
+  return card.category === 'Pokemon' && (isPokemonEx(card) || / V(STAR|MAX)?$/.test(card.name) || card.name.startsWith('Radiant '))
+}
+
 /** Prize cards the opponent takes when this Pokémon is Knocked Out: 3 for a Mega Evolution ex, 2 for an ex, otherwise 1. */
 export function prizeValue(card: Pick<Card, 'category' | 'name' | 'suffix'>): 1 | 2 | 3 {
   if (isMegaEx(card)) return 3

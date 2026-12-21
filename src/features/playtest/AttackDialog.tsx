@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { attackNotes, basicEnergyType, defenderOf, energyStatus, finalDamage, parseDamage, typeMatchup } from '../../lib/playtest/attacks'
+import { applicableBonuses, attackNotes, basicEnergyType, defenderOf, energyStatus, finalDamage, parseDamage, typeMatchup } from '../../lib/playtest/attacks'
 import { currentPlayer, topCard } from '../../lib/playtest/selectors'
 import type { CardAttack } from '../../lib/types'
 import { EnergyCost, EnergyIcon } from './EnergyIcon'
@@ -38,9 +38,13 @@ export function AttackDialog({ b }: { b: Board }) {
   const energy = active.attached.filter((c) => c.card.category === 'Energy')
   const hp = card.hp
 
+  // Card effects such as Black Belt's Training add damage to attacks that do damage, before Weakness and Resistance.
+  const bonuses = applicableBonuses(game.players[player].turnCounts.attackBonuses, card, defenderCard)
+  const bonusTotal = bonuses.reduce((sum, b) => sum + b.amount, 0)
   const choose = (index: number) => {
     setChosen(index)
-    setBase(parseDamage(attacks[index].damage).base)
+    const printed = parseDamage(attacks[index].damage).base
+    setBase(printed > 0 ? printed + bonusTotal : printed)
     setWeakness(matchup.weakness)
     setResistance(matchup.resistance)
   }
@@ -160,6 +164,9 @@ export function AttackDialog({ b }: { b: Board }) {
                           )}
                         </div>
                         {modifier && <p className="text-[11px] text-slate-400">{MODIFIER_HINT[modifier]}</p>}
+                        {bonuses.length > 0 && parseDamage(a.damage).base > 0 && (
+                          <p className="text-[11px] text-emerald-300">Includes {bonuses.map((x) => `+${x.amount} from ${x.source}`).join(', ')}.</p>
+                        )}
                         {(weakness || resistance > 0) && (
                           <p className="text-xs text-slate-300">
                             Total: <span className="font-semibold tabular-nums">{total}</span>

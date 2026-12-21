@@ -140,6 +140,36 @@ export function move(state: GameState, action: Of<'MOVE'>): GameState {
   return appendLog(placed.state, withNotes(`Moved ${name} from ${ZONE_LABEL[from.zone]} to ${where}`, [...taken.notes, ...placed.notes]), owner)
 }
 
+export function discardHand(state: GameState, action: Of<'DISCARD_HAND'>): GameState {
+  const { player } = action
+  if (!isPlayer(state, player)) return state
+  const { hand, discard } = state.players[player]
+  if (hand.length === 0) return state
+  return appendLog(withPlayer(state, player, { hand: [], discard: [...discard, ...hand] }), `Discarded the hand (${plural(hand.length, 'card')}).`, player)
+}
+
+export function handToDeck(state: GameState, action: Of<'HAND_TO_DECK'>): GameState {
+  const { player, position } = action
+  if (!isPlayer(state, player) || (position !== 'shuffle' && position !== 'bottom')) return state
+  const { hand, deck } = state.players[player]
+  if (hand.length === 0 && position === 'bottom') return state
+  const cards = plural(hand.length, 'card')
+  if (position === 'shuffle') {
+    const shuffled = shuffle([...deck, ...hand], state.rng)
+    return appendLog({ ...withPlayer(state, player, { hand: [], deck: shuffled.cards }), rng: shuffled.seed }, `Shuffled the hand (${cards}) into the deck.`, player)
+  }
+  const mixed = shuffle(hand, state.rng)
+  return appendLog({ ...withPlayer(state, player, { hand: [], deck: [...deck, ...mixed.cards] }), rng: mixed.seed }, `Put the hand (${cards}) on the bottom of the deck in random order.`, player)
+}
+
+export function addAttackBonus(state: GameState, action: Of<'ADD_ATTACK_BONUS'>): GameState {
+  const { player, bonus } = action
+  if (!isPlayer(state, player) || !Number.isInteger(bonus?.amount) || bonus.amount <= 0) return state
+  const next = withCounts(state, player, (t) => ({ ...t, attackBonuses: [...t.attackBonuses, bonus] }))
+  const against = bonus.against === 'any' ? "the opponent's Active Pokémon" : bonus.against === 'ex' ? "the opponent's Active Pokémon ex" : "the opponent's Active Pokémon ex or V"
+  return appendLog(next, `${bonus.source}: attacks${bonus.attackerNoRuleBox ? ' by Pokémon without a Rule Box' : ''} do ${bonus.amount} more damage to ${against} this turn.`, player)
+}
+
 export function shuffleDeck(state: GameState, action: Of<'SHUFFLE_DECK'>): GameState {
   const player = action.player ?? currentPlayer(state)
   if (!isPlayer(state, player)) return state

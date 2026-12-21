@@ -2,6 +2,7 @@
 
 import { allPokemonInPlay, currentPlayer, findInPlay, locate, topCard } from '../../lib/playtest/selectors'
 import type { Action, GameState, SpecialCondition } from '../../lib/playtest/types'
+import { effectFor } from '../../lib/playtest/effects/run'
 import { isBasicPokemon } from '../../lib/types'
 
 export type CardAction = {
@@ -13,6 +14,8 @@ export type CardAction = {
   | { pick: 'EVOLVE' | 'ATTACH' }
   /** Opens the attack dialog for the Active Pokémon of the player whose turn it is. */
   | { open: 'ATTACK' }
+  /** Plays a Trainer and resolves its effect in the effect dialog. */
+  | { open: 'EFFECT' }
 )
 
 const CONDITIONS: { value: SpecialCondition; label: string }[] = [
@@ -83,7 +86,13 @@ export function actionsFor(game: GameState, uid: string, viewer?: number): CardA
   } else if (card.category === 'Energy' || card.trainerType === 'Tool') {
     if (anyInPlay) out.push({ label: 'Attach to…', tone: 'primary', pick: 'ATTACH' })
   } else if (inHand) {
-    out.push({ label: card.trainerType === 'Stadium' ? 'Play Stadium' : 'Play', tone: 'primary', run: { type: 'PLAY_TRAINER', uid } })
+    const hasEffect = card.trainerType !== 'Stadium' && effectFor(card) !== null
+    if (hasEffect) out.push({ label: 'Play with effect', tone: 'primary', open: 'EFFECT' })
+    out.push({
+      label: card.trainerType === 'Stadium' ? 'Play Stadium' : hasEffect ? 'Play (effect by hand)' : 'Play',
+      tone: hasEffect ? undefined : 'primary',
+      run: { type: 'PLAY_TRAINER', uid },
+    })
   }
   if (!inHand) move('To hand', 'hand', undefined, out.length === 0 ? 'primary' : undefined)
   if (loc.zone !== 'discard') move('Discard', 'discard')

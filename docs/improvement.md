@@ -182,6 +182,17 @@ Done (except 1.4) as `GameState.automation` with four flags: `turnDraw`, `checku
 
 TCGdex has only the effect text, so effects need a definition. An effect is a list of small steps the engine already knows (draw, search the deck for cards matching a filter, discard, heal, put damage, switch, shuffle, flip a coin), with player choices as prompts. Playing a card shows what its effect will do and applies it on a click; the player can skip it and do it by hand. Galih chose both: a hand-written list for staples, which wins, and simple lines read from the text ("Draw 3 cards.", "Heal 30 damage from 1 of your Pokémon.") offered as one-click suggestions for every other card.
 
+First part done, for Trainers, in `src/lib/playtest/effects/`:
+- `types.ts`: an effect is `{ summary, steps, source }`. Steps: draw (a number, or one per remaining Prize card), discard the hand, hand into the deck (shuffled or on the bottom), a discard cost, search the deck or discard pile with a filter, heal, switch, gust.
+- `registry.ts`: the hand-written list, by `normalizeName`. It starts with long-running staples and will be replaced by Galih's current list. Pokémon effects (Abilities, attacks) will be keyed by card id, since Pokémon with the same name differ.
+- `patterns.ts`: reads a Trainer's text only when every sentence is a known pattern, so extra conditions mean no suggestion rather than a wrong one.
+- `run.ts`: resolves the steps against a working copy of the game, asking for a choice only when there is one, and returns a single `BATCH` action, so cancelling changes nothing and one undo takes the whole effect back. New generic actions: `BATCH`, `DISCARD_HAND`, `HAND_TO_DECK`.
+- UI: a Trainer with a known effect offers **Play with effect** (also on double-click) and **Play (effect by hand)**. The effect dialog asks each question, and applies the effect as soon as the last choice is made, with notes written to the log.
+
+Galih's Supporter list (Dec 2026) is in the registry, written from each card's TCGdex text, which added steps for draw-until, discard down to N or up to N with draws per discard, searches to the top of the deck or to attach, attaching from the deck to several Pokémon, full heals that return Energy, filtered switches, "if you do", choices (Kieran), condition checks shown as warnings, and attack bonuses for the turn (`TurnCounts.attackBonuses`, `ADD_ATTACK_BONUS`), which the attack dialog adds to an attack that does damage. Acerola's Mischief stays manual: its protection lasts through the opponent's turn.
+
+Next: Galih's Items, Tools and Stadiums, Abilities, and attack effects (extra damage, coin flips, Special Conditions) feeding the attack dialog.
+
 ## Out of scope
 
 - Online play between two devices.

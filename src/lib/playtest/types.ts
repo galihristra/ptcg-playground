@@ -41,6 +41,17 @@ export type PokemonInPlay = {
   evolutionsOnTurn: number
 }
 
+/** Extra damage for attacks this turn from a card effect (Black Belt's Training). Applied before Weakness and Resistance. */
+export type AttackBonus = {
+  amount: number
+  /** The defending Active Pokémon it applies to. */
+  against: 'any' | 'ex' | 'exOrV'
+  /** Only attacks by Pokémon without a Rule Box. */
+  attackerNoRuleBox?: boolean
+  /** The card that gave it, for the attack dialog. */
+  source: string
+}
+
 /** Per-turn counters, reset by END_TURN. Counters (not booleans) so a second play in a turn is visible to warnings. */
 export type TurnCounts = {
   energyAttached: number
@@ -51,6 +62,8 @@ export type TurnCounts = {
   sameNameStadiums: number
   /** Cards drawn with DRAW this turn. 0 at the start of a turn, so it also tells whether the turn's draw happened. */
   cardsDrawn: number
+  /** Damage bonuses for attacks this turn. */
+  attackBonuses: AttackBonus[]
 }
 
 export type LogEntry = {
@@ -179,6 +192,19 @@ export type Action =
    * its HP. In solo the damage is only logged. The attack's text is left to the players.
    */
   | { type: 'ATTACK'; index: number; damage?: number }
+  /** Moves the player's whole hand to their discard pile. */
+  | { type: 'DISCARD_HAND'; player: number }
+  /** Moves the player's whole hand into their deck: shuffled in, or on the bottom in random order (Iono). */
+  | { type: 'HAND_TO_DECK'; player: number; position: 'shuffle' | 'bottom' }
+  /**
+   * Several actions applied in order as one step, so a card effect is one undo. Actions that do
+   * nothing are skipped.
+   */
+  | { type: 'BATCH'; actions: Action[] }
+  /** Writes a line to the log, e.g. a card effect's reminder of a condition the game can't check. */
+  | { type: 'NOTE'; text: string; player?: number }
+  /** Attacks by this player's Pokémon do more damage this turn (card effects). */
+  | { type: 'ADD_ATTACK_BONUS'; player: number; bonus: AttackBonus }
   // turn / misc
   /** Runs Pokémon Checkup now, for when automatic Checkup is off. */
   | { type: 'POKEMON_CHECKUP' }

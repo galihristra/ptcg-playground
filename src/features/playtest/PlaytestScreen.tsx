@@ -8,6 +8,7 @@ import { useValidationContext } from '../useStandardData'
 import { ActionButtons, SelectedSummary } from './ActionPanel'
 import { ActiveSpot } from './ActiveSpot'
 import { AttackDialog } from './AttackDialog'
+import { EffectDialog } from './EffectDialog'
 import { CardButton, EmptySpot } from './CardFace'
 import { CardMenu } from './CardMenu'
 import { actionsFor } from './cardActions'
@@ -31,7 +32,7 @@ export default function PlaytestScreen() {
   /** The game result the player chose to play on from, so the banner stays away until the result changes. */
   const [dismissedResult, setDismissedResult] = useState<string | null>(null)
 
-  const { menu, pending, openPile, attackOpen, closeMenu, cancelPending, closePile, closeAttack, clearSelection, undo, redo } = board
+  const { menu, pending, openPile, attackOpen, effect, closeMenu, cancelPending, closePile, closeAttack, cancelEffect, clearSelection, undo, redo } = board
   // Ctrl+Z / ⌘Z undoes, Ctrl+Shift+Z / ⌘Shift+Z / Ctrl+Y redoes. Left to the browser while typing in a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -55,6 +56,7 @@ export default function PlaytestScreen() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (menu) closeMenu()
+      else if (effect) cancelEffect()
       else if (attackOpen) closeAttack()
       else if (pending) cancelPending()
       else if (openPile) closePile()
@@ -63,7 +65,7 @@ export default function PlaytestScreen() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [menu, pending, openPile, attackOpen, logOpen, closeMenu, cancelPending, closePile, closeAttack, clearSelection])
+  }, [menu, pending, openPile, attackOpen, effect, logOpen, closeMenu, cancelPending, closePile, closeAttack, cancelEffect, clearSelection])
 
   // Derived with useMemo, not inside a store selector: a selector returning a new array re-renders forever.
   const warnings = useMemo(() => (game ? computeWarnings(game) : []), [game])
@@ -229,6 +231,8 @@ export default function PlaytestScreen() {
       )}
 
       {attackOpen && <AttackDialog b={b} />}
+
+      {effect && <EffectDialog b={b} />}
 
       {openPile && <PilePopup b={b} pile={openPile} cards={pileCards} selected={selectedInPile ? selected : null} actions={actions} />}
 

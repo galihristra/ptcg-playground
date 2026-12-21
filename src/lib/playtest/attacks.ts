@@ -2,9 +2,9 @@
 // an attack's cost, Weakness and Resistance, and the rules that forbid an attack right now.
 // Nothing here blocks an attack: like warnings, these only tell the player what looks wrong.
 
-import { isBasicEnergy, type Card, type CardAttack } from '../types'
+import { hasRuleBox, isBasicEnergy, isPokemonEx, type Card, type CardAttack } from '../types'
 import { currentPlayer, opponentOf, ownTurn, topCard } from './selectors'
-import type { CardInstance, GameState, PokemonInPlay } from './types'
+import type { AttackBonus, CardInstance, GameState, PokemonInPlay } from './types'
 
 export const ENERGY_TYPES = ['Grass', 'Fire', 'Water', 'Lightning', 'Psychic', 'Fighting', 'Darkness', 'Metal', 'Dragon', 'Fairy', 'Colorless'] as const
 
@@ -96,4 +96,17 @@ export function attackNotes(state: GameState): string[] {
 export function defenderOf(state: GameState): PokemonInPlay | null {
   if (state.mode !== 'versus') return null
   return state.players[opponentOf(currentPlayer(state))]?.active ?? null
+}
+
+const isV = (card: Card) => card.category === 'Pokemon' && / V(STAR|MAX)?$/.test(card.name)
+
+/** The card-effect bonuses this turn that apply to an attack by `attacker` on `defender` (the opponent's Active Pokémon, or none in solo). */
+export function applicableBonuses(bonuses: AttackBonus[], attacker: Card, defender: Card | null): AttackBonus[] {
+  return bonuses.filter((b) => {
+    if (b.attackerNoRuleBox && hasRuleBox(attacker)) return false
+    if (b.against === 'any') return true
+    // In solo there is no defender to check, so the bonus is offered and the player decides.
+    if (!defender) return true
+    return b.against === 'ex' ? isPokemonEx(defender) : isPokemonEx(defender) || isV(defender)
+  })
 }
