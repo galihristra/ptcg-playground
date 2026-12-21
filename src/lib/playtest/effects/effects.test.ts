@@ -77,7 +77,9 @@ function play(state: GameState, uid: string, ...answers: ((r: EffectRun) => stri
   for (const answer of answers) r = choose(r, answer(r))
   expect(isDone(r)).toBe(true)
   const after = run(state, toAction(r))
-  expect(after).toEqual(r.state)
+  // The real game ends up where the working copy did, plus one log line per note.
+  expect({ ...after, log: [] }).toEqual({ ...r.state, log: [] })
+  expect(after.log.slice(r.state.log.length).map((e) => e.text)).toEqual(r.notes.map((n) => `${r.name}: ${n}`))
   return { state: after, run: r }
 }
 const cardOptions = (r: EffectRun) => (r.request?.kind === 'cards' ? r.request.options : [])

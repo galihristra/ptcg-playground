@@ -109,7 +109,9 @@ const pick = (r: EffectRun, ...names: string[]) => {
 const finish = (state: GameState, r: EffectRun) => {
   expect(isDone(r)).toBe(true)
   const after = run(state, toAction(r))
-  expect(after).toEqual(r.state)
+  // The real game ends up where the working copy did, plus one log line per note.
+  expect({ ...after, log: [] }).toEqual({ ...r.state, log: [] })
+  expect(after.log.slice(r.state.log.length).map((e) => e.text)).toEqual(r.notes.map((n) => `${r.name}: ${n}`))
   return after
 }
 const names = (cards: { card: { name: string } }[]) => cards.map((c) => c.card.name)

@@ -2,6 +2,7 @@
 // Invalid actions return the same state reference (see reducer/zones.ts for the logging rule).
 
 import { attack } from './reducer/attack'
+import { appendLog } from './reducer/helpers'
 import { pokemonCheckup } from './reducer/checkup'
 import { addDamage, attach, evolve, knockOut, playToBench, playTrainer, promote, retreat, setCondition, switchActive, toggleBurn, togglePoison } from './reducer/board'
 import {
@@ -61,6 +62,8 @@ export function reduce(state: GameState, action: Action): GameState {
       return discardHand(state, action)
     case 'HAND_TO_DECK':
       return handToDeck(state, action)
+    case 'NOTE':
+      return typeof action.text === 'string' && action.text.trim() !== '' ? appendLog(state, action.text.trim(), action.player) : state
     case 'ADD_ATTACK_BONUS':
       return addAttackBonus(state, action)
     case 'BATCH':

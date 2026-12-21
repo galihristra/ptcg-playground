@@ -201,6 +201,8 @@ export type Action =
    * nothing are skipped.
    */
   | { type: 'BATCH'; actions: Action[] }
+  /** Writes a line to the log, e.g. a card effect's reminder of a condition the game can't check. */
+  | { type: 'NOTE'; text: string; player?: number }
   /** Attacks by this player's Pokémon do more damage this turn (card effects). */
   | { type: 'ADD_ATTACK_BONUS'; player: number; bonus: AttackBonus }
   // turn / misc

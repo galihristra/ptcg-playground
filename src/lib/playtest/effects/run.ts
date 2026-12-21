@@ -349,5 +349,8 @@ export function choose(run: EffectRun, picks: string[]): EffectRun {
 
 export const isDone = (run: EffectRun) => run.request === null
 
-/** The whole effect as one action for the real game. */
-export const toAction = (run: EffectRun): Action => ({ type: 'BATCH', actions: run.actions })
+/** The whole effect as one action for the real game. Notes (conditions to check, steps that did nothing) go to the log, tagged with the card's name. */
+export const toAction = (run: EffectRun): Action => ({
+  type: 'BATCH',
+  actions: [...run.actions, ...run.notes.map((note): Action => ({ type: 'NOTE', text: `${run.name}: ${note}`, player: run.owner }))],
+})

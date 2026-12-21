@@ -19,7 +19,7 @@ describe('actionsFor', () => {
   it('offers playing a Trainer with its effect first when the effect is known, and by hand as well', () => {
     const { state, hand } = game('Switch', 'Ball')
     expect(actionsFor(state, hand[0]).slice(0, 2)).toEqual([
-      { label: 'Play with effect…', tone: 'primary', open: 'EFFECT' },
+      { label: 'Play with effect', tone: 'primary', open: 'EFFECT' },
       { label: 'Play (effect by hand)', tone: undefined, run: { type: 'PLAY_TRAINER', uid: hand[0] } },
     ])
     expect(defaultAction(state, hand[0])).toMatchObject({ open: 'EFFECT' })

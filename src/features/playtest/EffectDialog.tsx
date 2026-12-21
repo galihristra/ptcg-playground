@@ -106,8 +106,8 @@ function Question({ request, onChoose }: { request: EffectRequest; onChoose: (pi
 }
 
 /**
- * Plays a Trainer with its effect: asks each question the effect needs, then shows what will happen
- * and applies it as one undoable step. Cancelling leaves the game untouched.
+ * Plays a Trainer with its effect: asks each question the effect needs. The last answer applies the
+ * effect as one undoable step. Cancelling leaves the game untouched.
  */
 export function EffectDialog({ b }: { b: Board }) {
   const run = b.effect
@@ -115,7 +115,6 @@ export function EffectDialog({ b }: { b: Board }) {
   const card = locate(b.game, run.uid)?.card.card
   const name = card?.name ?? 'Card'
   const done = isDone(run)
-  const preview = run.state.log.slice(b.game.log.length)
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center p-2 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`Effect of ${name}`}>
@@ -131,31 +130,10 @@ export function EffectDialog({ b }: { b: Board }) {
 
         {!done && run.request && <Question key={`${run.step}:${run.steps.length}`} request={run.request} onChoose={b.chooseEffect} />}
 
-        {done && (
-          <section className="space-y-1">
-            <p className="text-sm font-medium">This will happen:</p>
-            <ul className="list-disc space-y-0.5 pl-5 text-xs text-slate-300">
-              {preview.map((e) => (
-                <li key={e.n}>{e.text}</li>
-              ))}
-            </ul>
-            {run.notes.map((note) => (
-              <p key={note} className="text-xs text-amber-300">
-                {note}
-              </p>
-            ))}
-          </section>
-        )}
-
         <footer className="flex justify-end gap-2">
           <button type="button" className={btn} onClick={b.cancelEffect}>
             Cancel
           </button>
-          {done && (
-            <button type="button" className={primaryBtn} onClick={b.applyEffect}>
-              Apply
-            </button>
-          )}
         </footer>
       </div>
     </div>

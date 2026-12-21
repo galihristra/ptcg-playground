@@ -87,7 +87,7 @@ export function actionsFor(game: GameState, uid: string, viewer?: number): CardA
     if (anyInPlay) out.push({ label: 'Attach to…', tone: 'primary', pick: 'ATTACH' })
   } else if (inHand) {
     const hasEffect = card.trainerType !== 'Stadium' && effectFor(card) !== null
-    if (hasEffect) out.push({ label: 'Play with effect…', tone: 'primary', open: 'EFFECT' })
+    if (hasEffect) out.push({ label: 'Play with effect', tone: 'primary', open: 'EFFECT' })
     out.push({
       label: card.trainerType === 'Stadium' ? 'Play Stadium' : hasEffect ? 'Play (effect by hand)' : 'Play',
       tone: hasEffect ? undefined : 'primary',
