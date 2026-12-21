@@ -179,6 +179,15 @@ export type Action =
    * its HP. In solo the damage is only logged. The attack's text is left to the players.
    */
   | { type: 'ATTACK'; index: number; damage?: number }
+  /** Moves the player's whole hand to their discard pile. */
+  | { type: 'DISCARD_HAND'; player: number }
+  /** Moves the player's whole hand into their deck: shuffled in, or on the bottom in random order (Iono). */
+  | { type: 'HAND_TO_DECK'; player: number; position: 'shuffle' | 'bottom' }
+  /**
+   * Several actions applied in order as one step, so a card effect is one undo. Actions that do
+   * nothing are skipped.
+   */
+  | { type: 'BATCH'; actions: Action[] }
   // turn / misc
   /** Runs Pokémon Checkup now, for when automatic Checkup is off. */
   | { type: 'POKEMON_CHECKUP' }

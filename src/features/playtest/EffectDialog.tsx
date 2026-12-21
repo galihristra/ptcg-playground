@@ -1,0 +1,122 @@
+import { useState } from 'react'
+import { isDone, type EffectRequest } from '../../lib/playtest/effects/run'
+import { locate } from '../../lib/playtest/selectors'
+import { CardFace } from './CardFace'
+import { btn, primaryBtn } from './ui'
+import type { Board } from './useBoard'
+
+/** One question of an effect: which cards, or which Pokémon. Keyed by step so the picks reset between questions. */
+function Question({ request, onChoose }: { request: EffectRequest; onChoose: (picks: string[]) => void }) {
+  const [picks, setPicks] = useState<string[]>([])
+  const toggle = (id: string, single: boolean) => setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : single ? [id] : [...p, id]))
+
+  if (request.kind === 'pokemon') {
+    return (
+      <section className="space-y-2">
+        <p className="text-sm font-medium">{request.prompt}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {request.options.map((o) => (
+            <button key={o.slotId} type="button" className={btn} onClick={() => onChoose([o.slotId])}>
+              {o.card.card.name}
+              {o.damage > 0 && <span className="ml-1 text-red-300">({o.damage} damage)</span>}
+            </button>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  const { min, max, options } = request
+  const single = max === 1
+  const ok = picks.length >= min && picks.length <= max
+  const countText = min === max ? `${picks.length} of ${max} chosen` : `${picks.length} chosen, up to ${max}`
+  return (
+    <section className="space-y-2">
+      <p className="text-sm font-medium">{request.prompt}</p>
+      {options.length === 0 ? (
+        <p className="text-xs text-slate-400">No card fits.</p>
+      ) : (
+        <div className="grid max-h-[50dvh] grid-cols-4 gap-2 overflow-y-auto p-0.5 sm:grid-cols-6">
+          {options.map((c) => {
+            const on = picks.includes(c.uid)
+            return (
+              <button
+                key={c.uid}
+                type="button"
+                aria-pressed={on}
+                disabled={!on && !single && picks.length >= max}
+                onClick={() => toggle(c.uid, single)}
+                className={`rounded-lg disabled:opacity-40 ${on ? 'ring-2 ring-amber-400' : 'ring-1 ring-transparent hover:ring-slate-500'}`}
+              >
+                <CardFace card={c.card} />
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <span className="mr-auto text-xs text-slate-400">{countText}</span>
+        <button type="button" className={primaryBtn} disabled={!ok} onClick={() => onChoose(picks)}>
+          {picks.length === 0 && min === 0 ? 'Choose none' : 'Confirm'}
+        </button>
+      </div>
+    </section>
+  )
+}
+
+/**
+ * Plays a Trainer with its effect: asks each question the effect needs, then shows what will happen
+ * and applies it as one undoable step. Cancelling leaves the game untouched.
+ */
+export function EffectDialog({ b }: { b: Board }) {
+  const run = b.effect
+  if (!run) return null
+  const card = locate(b.game, run.uid)?.card.card
+  const name = card?.name ?? 'Card'
+  const done = isDone(run)
+  const preview = run.state.log.slice(b.game.log.length)
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center p-2 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`Effect of ${name}`}>
+      <button type="button" aria-label="Cancel" className="absolute inset-0 bg-black/60" onClick={b.cancelEffect} />
+      <div className="relative flex max-h-[90dvh] w-full max-w-xl flex-col gap-3 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-4 shadow-2xl">
+        <header>
+          <h2 className="text-base font-semibold">
+            {name}
+            {run.effect.source === 'text' && <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">read from the card text</span>}
+          </h2>
+          <p className="mt-1 text-xs text-slate-400">{run.effect.summary}</p>
+        </header>
+
+        {!done && run.request && <Question key={run.step} request={run.request} onChoose={b.chooseEffect} />}
+
+        {done && (
+          <section className="space-y-1">
+            <p className="text-sm font-medium">This will happen:</p>
+            <ul className="list-disc space-y-0.5 pl-5 text-xs text-slate-300">
+              {preview.map((e) => (
+                <li key={e.n}>{e.text}</li>
+              ))}
+            </ul>
+            {run.notes.map((note) => (
+              <p key={note} className="text-xs text-amber-300">
+                {note}
+              </p>
+            ))}
+          </section>
+        )}
+
+        <footer className="flex justify-end gap-2">
+          <button type="button" className={btn} onClick={b.cancelEffect}>
+            Cancel
+          </button>
+          {done && (
+            <button type="button" className={primaryBtn} onClick={b.applyEffect}>
+              Apply
+            </button>
+          )}
+        </footer>
+      </div>
+    </div>
+  )
+}

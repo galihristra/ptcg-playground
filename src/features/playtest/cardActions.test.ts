@@ -16,6 +16,16 @@ describe('actionsFor', () => {
     expect(actionsFor(game().state, 'nope#1')).toEqual([])
   })
 
+  it('offers playing a Trainer with its effect first when the effect is known, and by hand as well', () => {
+    const { state, hand } = game('Switch', 'Ball')
+    expect(actionsFor(state, hand[0]).slice(0, 2)).toEqual([
+      { label: 'Play with effect…', tone: 'primary', open: 'EFFECT' },
+      { label: 'Play (effect by hand)', tone: undefined, run: { type: 'PLAY_TRAINER', uid: hand[0] } },
+    ])
+    expect(defaultAction(state, hand[0])).toMatchObject({ open: 'EFFECT' })
+    expect(labels(state, hand[1])[0]).toBe('Play')
+  })
+
   it('offers the Active Spot for a Basic only while it is empty', () => {
     const { state, hand } = game('Seedling', 'Pebble')
     expect(labels(state, hand[0])).toEqual(['To Active Spot', 'To Bench', 'Discard', 'Top of deck', 'Bottom of deck'])

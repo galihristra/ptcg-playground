@@ -6,9 +6,11 @@ import { pokemonCheckup } from './reducer/checkup'
 import { addDamage, attach, evolve, knockOut, playToBench, playTrainer, promote, retreat, setCondition, switchActive, toggleBurn, togglePoison } from './reducer/board'
 import {
   coinFlip,
+  discardHand,
   draw,
   drawMulliganBonus,
   endTurn,
+  handToDeck,
   move,
   mulligan,
   placeOpening,
@@ -22,6 +24,13 @@ import {
   takePrize,
 } from './reducer/zones'
 import type { Action, GameState } from './types'
+
+/** Applies the actions in order. A nested BATCH, START_GAME, RESET or END_TURN is skipped: an effect never changes the game's frame. */
+function batch(state: GameState, action: Extract<Action, { type: 'BATCH' }>): GameState {
+  if (!Array.isArray(action.actions)) return state
+  const banned = new Set<Action['type']>(['BATCH', 'START_GAME', 'RESET', 'END_TURN'])
+  return action.actions.reduce((s, a) => (banned.has(a.type) ? s : reduce(s, a)), state)
+}
 
 export function reduce(state: GameState, action: Action): GameState {
   switch (action.type) {
@@ -47,6 +56,12 @@ export function reduce(state: GameState, action: Action): GameState {
       return skipPendingPrizes(state, action)
     case 'DRAW_MULLIGAN_BONUS':
       return drawMulliganBonus(state, action)
+    case 'DISCARD_HAND':
+      return discardHand(state, action)
+    case 'HAND_TO_DECK':
+      return handToDeck(state, action)
+    case 'BATCH':
+      return batch(state, action)
     case 'POKEMON_CHECKUP':
       return pokemonCheckup(state)
     case 'SET_AUTOMATION':
