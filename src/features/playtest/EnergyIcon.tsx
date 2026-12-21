@@ -15,7 +15,7 @@ const FALLBACK: Record<string, { letter: string; className: string }> = {
   Metal: { letter: 'M', className: 'bg-slate-400 text-slate-950' },
   Dragon: { letter: 'N', className: 'bg-amber-600 text-white' },
   Fairy: { letter: 'Y', className: 'bg-pink-500 text-white' },
-  Colorless: { letter: 'C', className: 'bg-slate-100 text-slate-700' },
+  Colorless: { letter: '', className: 'bg-slate-100 text-slate-700' },
 }
 
 export const energyIconUrl = (type: string) => `${import.meta.env.BASE_URL}energy/${type.toLowerCase()}.svg`
@@ -29,8 +29,17 @@ export function EnergyIcon({ type, size = 'md' }: { type: string; size?: 'sm' | 
   const style = FALLBACK[type] ?? { letter: type.slice(0, 1).toUpperCase(), className: 'bg-slate-600 text-white' }
   return (
     <span role="img" aria-label={label} title={label} className={`inline-flex shrink-0 items-center justify-center rounded-full font-bold leading-none shadow ${dims} ${style.className}`}>
-      {style.letter}
+      {type === 'Colorless' ? <Star /> : style.letter}
     </span>
+  )
+}
+
+/** Colorless Energy is shown as a star. */
+function Star() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-[70%] w-[70%]">
+      <path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" />
+    </svg>
   )
 }
 
