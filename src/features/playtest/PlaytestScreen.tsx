@@ -31,7 +31,26 @@ export default function PlaytestScreen() {
   /** The game result the player chose to play on from, so the banner stays away until the result changes. */
   const [dismissedResult, setDismissedResult] = useState<string | null>(null)
 
-  const { menu, pending, openPile, attackOpen, closeMenu, cancelPending, closePile, closeAttack, clearSelection } = board
+  const { menu, pending, openPile, attackOpen, closeMenu, cancelPending, closePile, closeAttack, clearSelection, undo, redo } = board
+  // Ctrl+Z / ⌘Z undoes, Ctrl+Shift+Z / ⌘Shift+Z / Ctrl+Y redoes. Left to the browser while typing in a field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
+      const key = e.key.toLowerCase()
+      if (key === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) redo()
+        else undo()
+      } else if (key === 'y' && !e.shiftKey) {
+        e.preventDefault()
+        redo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo, redo])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return

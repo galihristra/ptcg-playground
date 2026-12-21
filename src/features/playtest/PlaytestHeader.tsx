@@ -1,4 +1,5 @@
 import { currentPlayer, ownTurn } from '../../lib/playtest/selectors'
+import { useHistoryAvailability } from '../../store/playtestStore'
 import { btn, primaryBtn } from './ui'
 import type { Board } from './useBoard'
 
@@ -26,6 +27,8 @@ export function PlaytestHeader({ b, me, them, deckStatus, warningCount, showOppo
   const turnOwner = currentPlayer(game)
   const meP = game.players[me]
   const turnP = game.players[turnOwner]
+  const { canUndo, canRedo } = useHistoryAvailability()
+  const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-800 bg-slate-950 px-3 py-1.5">
@@ -50,6 +53,15 @@ export function PlaytestHeader({ b, me, them, deckStatus, warningCount, showOppo
       </p>
 
       <div className="ml-auto flex flex-wrap items-center gap-1.5">
+        <div role="group" aria-label="History" className="flex gap-1">
+          <button type="button" className={btn} disabled={!canUndo} onClick={b.undo} title={`Undo the last action (${mod}Z)`}>
+            Undo
+          </button>
+          <button type="button" className={btn} disabled={!canRedo} onClick={b.redo} title={`Redo (${mod}Shift+Z)`}>
+            Redo
+          </button>
+        </div>
+        <span className="mx-1 h-5 w-px bg-slate-800" aria-hidden />
         {game.phase === 'setup' ? (
           <>
             <button type="button" className={btn} onClick={() => dispatch({ type: 'MULLIGAN', player: me })}>

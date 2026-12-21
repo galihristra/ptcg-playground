@@ -45,6 +45,24 @@ export function useBoard(game: GameState | null) {
       if (next?.mode === 'versus') setViewer(currentPlayer(next))
     }
   }
+  /**
+   * Undo or redo one action. The selection and any half-done pick are dropped, since the card may have
+   * moved. In versus the view follows the turn when undo or redo crosses an End turn.
+   */
+  const travel = useCallback((direction: 'undo' | 'redo') => {
+    const store = usePlaytestStore.getState()
+    const before = store.game
+    store[direction]()
+    const after = usePlaytestStore.getState().game
+    if (after === before) return
+    setPending(null)
+    setMenu(null)
+    setAttackOpen(false)
+    setSelectedUid(null)
+    if (after?.mode === 'versus' && before && after.turn !== before.turn) setViewer(currentPlayer(after))
+  }, [])
+  const undo = useCallback(() => travel('undo'), [travel])
+  const redo = useCallback(() => travel('redo'), [travel])
   /** Selecting the Active Pokémon of the player whose turn it is also opens its attacks. */
   const select = (uid: string) => {
     setPending(null)
@@ -90,6 +108,8 @@ export function useBoard(game: GameState | null) {
     viewer,
     setViewer,
     dispatch,
+    undo,
+    redo,
     select,
     perform,
     play,
