@@ -1,7 +1,7 @@
 // Energy symbols for attack costs and attached Energy. Each type's image is read from
 // public/energy/<type>.png, named by the app's type key in lower case (e.g. public/energy/lightning.png,
 // public/energy/darkness.png). The images are glossy raster art, so they stay PNG (64x64, enough for
-// the 16-20px icons on high-DPI screens). A type without an image (Dragon, Fairy for now) falls back
+// the 16-20px icons on high-DPI screens). A type without an image (e.g. a new type) falls back
 // to a coloured circle with a letter.
 
 import { useState } from 'react'
