@@ -7,6 +7,7 @@ import { isAceSpec } from '../../lib/validation'
 import { useActiveDeck } from '../../store/deckStore'
 import { useUiStore } from '../../store/uiStore'
 import { useDeckActions } from '../deck/useDeckActions'
+import { EnergyCost, EnergyIcon } from '../playtest/EnergyIcon'
 import { useValidationContext } from '../useStandardData'
 
 const REASON: Record<string, string> = {
@@ -141,13 +142,22 @@ export function CardDrawer() {
               {card.types?.length ? (
                 <>
                   <dt className="text-slate-400">Type</dt>
-                  <dd>{card.types.join(', ')}</dd>
+                  <dd className="flex flex-wrap items-center gap-1.5">
+                    {card.types.map((t) => (
+                      <span key={t} className="inline-flex items-center gap-1">
+                        <EnergyIcon type={t} size="sm" />
+                        {t}
+                      </span>
+                    ))}
+                  </dd>
                 </>
               ) : null}
               {card.retreat != null && (
                 <>
                   <dt className="text-slate-400">Retreat</dt>
-                  <dd>{card.retreat}</dd>
+                  <dd className="flex items-center gap-0.5" aria-label={`${card.retreat} Colorless`}>
+                    {card.retreat === 0 ? '0' : Array.from({ length: card.retreat }, (_, i) => <EnergyIcon key={i} type="Colorless" size="sm" />)}
+                  </dd>
                 </>
               )}
               <dt className="text-slate-400">Regulation mark</dt>
@@ -167,9 +177,9 @@ export function CardDrawer() {
             {card.attacks?.map((a) => (
               <section key={a.name} className="mt-4 text-sm">
                 <h3 className="flex justify-between gap-2 font-semibold">
-                  <span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {a.cost?.length ? <EnergyCost cost={a.cost} /> : null}
                     {a.name}
-                    {a.cost?.length ? <span className="ml-2 font-normal text-slate-400">{a.cost.join(' · ')}</span> : null}
                   </span>
                   <span>{a.damage}</span>
                 </h3>

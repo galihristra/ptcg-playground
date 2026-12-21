@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react'
+import { basicEnergyType } from '../../lib/playtest/attacks'
 import { topCard } from '../../lib/playtest/selectors'
 import type { PokemonInPlay } from '../../lib/playtest/types'
 import { CardFace } from './CardFace'
+import { EnergyIcon } from './EnergyIcon'
 import type { OnMenu } from './useBoard'
 
 interface PokemonProps {
@@ -45,20 +47,29 @@ export function PokemonView({ slot, style, selectedUid, targetable, onSelect, on
       </button>
       {slot.attached.length > 0 && (
         <ul className="absolute inset-x-0.5 bottom-0.5 flex flex-wrap-reverse justify-center gap-0.5">
-          {slot.attached.map((c) => (
-            <li key={c.uid} className="min-w-0 max-w-full">
-              <button
-                type="button"
-                aria-pressed={selectedUid === c.uid}
-                aria-label={`${c.card.name}, attached to ${top.card.name}`}
-                onClick={() => onSelect(c.uid)}
-                onContextMenu={(e) => onMenu(c.uid, e)}
-                className={`block max-w-full truncate rounded px-1 text-[10px] font-semibold leading-4 shadow ${selectedUid === c.uid ? 'bg-amber-400 text-slate-950' : c.card.category === 'Energy' ? 'bg-emerald-800 text-emerald-50' : 'bg-sky-800 text-sky-50'}`}
-              >
-                {c.card.name.replace(/ Energy$/, '')}
-              </button>
-            </li>
-          ))}
+          {slot.attached.map((c) => {
+            // Basic Energy shows as its type symbol; anything else (Special Energy, Tools) as a name tag.
+            const energyType = basicEnergyType(c.card)
+            const selected = selectedUid === c.uid
+            return (
+              <li key={c.uid} className="min-w-0 max-w-full">
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  aria-label={`${c.card.name}, attached to ${top.card.name}`}
+                  onClick={() => onSelect(c.uid)}
+                  onContextMenu={(e) => onMenu(c.uid, e)}
+                  className={
+                    energyType
+                      ? `block rounded-full shadow ${selected ? 'ring-2 ring-amber-400' : ''}`
+                      : `block max-w-full truncate rounded px-1 text-[10px] font-semibold leading-4 shadow ${selected ? 'bg-amber-400 text-slate-950' : c.card.category === 'Energy' ? 'bg-emerald-800 text-emerald-50' : 'bg-sky-800 text-sky-50'}`
+                  }
+                >
+                  {energyType ? <EnergyIcon type={energyType} size="sm" /> : c.card.name.replace(/ Energy$/, '')}
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>
