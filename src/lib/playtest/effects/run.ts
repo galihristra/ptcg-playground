@@ -14,7 +14,7 @@ import { effectFromText } from './patterns'
 import { EFFECT_LIST } from './registry'
 import type { CardEffect, CardFilter, Check, EffectStep, Who } from './types'
 
-export type PokemonOption = { slotId: string; owner: number; card: CardInstance; damage: number }
+export type PokemonOption = { slotId: string; owner: number; card: CardInstance; damage: number; active: boolean; attached: number }
 
 export type EffectRequest =
   /** `ordered`: the order of the picks matters (the first goes on top of the deck). */
@@ -81,7 +81,16 @@ const playersFor = (state: GameState, owner: number, who: Who = 'self'): number[
   return who === 'opponent' ? [opponentOf(owner)] : [owner, opponentOf(owner)]
 }
 
-const pokemonOption = (owner: number) => (slot: PokemonInPlay): PokemonOption => ({ slotId: slot.id, owner, card: topCard(slot), damage: slot.damage })
+const pokemonOption =
+  (state: GameState, owner: number) =>
+  (slot: PokemonInPlay): PokemonOption => ({
+    slotId: slot.id,
+    owner,
+    card: topCard(slot),
+    damage: slot.damage,
+    active: state.players[owner].active?.id === slot.id,
+    attached: slot.attached.length,
+  })
 const ownPokemon = (state: GameState, owner: number, filter?: CardFilter) => allPokemonInPlay(state, owner).filter((s) => !filter || matches(topCard(s).card, filter))
 const cardsText = (n: number) => (n === 1 ? '1 card' : `${n} cards`)
 const NO_OPPONENT = 'There is no opponent in solo play.'
@@ -143,13 +152,13 @@ function requestFor(run: EffectRun, step: EffectStep): EffectRequest | string | 
     }
     case 'attachHeld': {
       if (run.held.length === 0) return null
-      const options = allPokemonInPlay(state, owner).map(pokemonOption(owner))
+      const options = allPokemonInPlay(state, owner).map(pokemonOption(state, owner))
       if (options.length === 0) return 'You have no Pokémon in play to attach to.'
       const names = run.held.map((uid) => locate(state, uid)?.card.card.name ?? 'the card').join(' and ')
       return { kind: 'pokemon', prompt: `Choose a Pokémon to attach ${names} to.`, options, min: 1, max: 1 }
     }
     case 'attachFromDeck': {
-      const options = ownPokemon(state, owner, step.pokemon).map(pokemonOption(owner))
+      const options = ownPokemon(state, owner, step.pokemon).map(pokemonOption(state, owner))
       if (options.length === 0) return `You have no ${step.label} in play.`
       if (!p.deck.some((c) => matches(c.card, step.card))) return 'No card in your deck fits.'
       return { kind: 'pokemon', prompt: `Choose up to ${step.max} ${step.label} to attach to.`, options, min: 0, max: Math.min(step.max, options.length) }
@@ -158,14 +167,14 @@ function requestFor(run: EffectRun, step: EffectStep): EffectRequest | string | 
       if (step.target === 'active') return null
       const options = ownPokemon(state, owner, step.filter)
         .filter((s) => s.damage > 0)
-        .map(pokemonOption(owner))
+        .map(pokemonOption(state, owner))
       if (options.length === 0) return 'None of the Pokémon this can heal has damage.'
       return { kind: 'pokemon', prompt: step.amount === 'all' ? 'Choose a Pokémon to heal all damage from.' : `Choose a Pokémon to heal ${step.amount} damage from.`, options, min: 1, max: 1 }
     }
     case 'switchSelf': {
       if (!p.active) return 'You have no Active Pokémon.'
       if (step.filter && !matches(topCard(p.active).card, step.filter)) return "Your Active Pokémon can't be switched by this card."
-      const options = p.bench.filter((s) => !step.filter || matches(topCard(s).card, step.filter)).map(pokemonOption(owner))
+      const options = p.bench.filter((s) => !step.filter || matches(topCard(s).card, step.filter)).map(pokemonOption(state, owner))
       if (options.length === 0) return 'You have no Benched Pokémon this card can switch in.'
       return { kind: 'pokemon', prompt: 'Choose a Benched Pokémon to switch with your Active Pokémon.', options, min: 1, max: 1 }
     }
@@ -175,7 +184,7 @@ function requestFor(run: EffectRun, step: EffectStep): EffectRequest | string | 
       const them = opponentOf(owner)
       const o = state.players[them]
       if (!o.active || o.bench.length === 0) return 'Your opponent has no Benched Pokémon.'
-      return { kind: 'pokemon', prompt: "Choose 1 of your opponent's Benched Pokémon to switch in.", options: o.bench.map(pokemonOption(them)), min: 1, max: 1 }
+      return { kind: 'pokemon', prompt: "Choose 1 of your opponent's Benched Pokémon to switch in.", options: o.bench.map(pokemonOption(state, them)), min: 1, max: 1 }
     }
     case 'choice':
       return { kind: 'option', prompt: 'Choose 1:', options: step.options.map((o) => o.label) }

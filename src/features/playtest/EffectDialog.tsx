@@ -42,29 +42,29 @@ function Question({ request, onChoose }: { request: EffectRequest; onChoose: (pi
     return (
       <section className="space-y-2">
         <p className="text-sm font-medium">{request.prompt}</p>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid max-h-[50dvh] grid-cols-3 gap-2 overflow-y-auto p-0.5 sm:grid-cols-5">
           {request.options.map((o) => {
             const on = picks.includes(o.slotId)
-            const label = (
-              <>
-                {o.card.card.name}
-                {o.damage > 0 && <span className="ml-1 text-red-300">({o.damage} damage)</span>}
-              </>
-            )
-            return single ? (
-              <button key={o.slotId} type="button" className={btn} onClick={() => onChoose([o.slotId])}>
-                {label}
-              </button>
-            ) : (
+            const hp = o.card.card.hp
+            return (
               <button
                 key={o.slotId}
                 type="button"
-                aria-pressed={on}
-                disabled={!on && max > 1 && picks.length >= max}
-                className={`${btn} ${on ? 'ring-2 ring-amber-400' : ''}`}
-                onClick={() => toggle(o.slotId)}
+                aria-pressed={single ? undefined : on}
+                aria-label={`${o.card.card.name}${o.active ? ', Active' : ', Bench'}${o.damage > 0 ? `, ${o.damage} damage` : ''}`}
+                disabled={!single && !on && max > 1 && picks.length >= max}
+                onClick={() => (single ? onChoose([o.slotId]) : toggle(o.slotId))}
+                className={`flex flex-col gap-1 rounded-lg p-1 text-left disabled:opacity-40 ${on ? 'ring-2 ring-amber-400' : 'ring-1 ring-transparent hover:ring-slate-500'}`}
               >
-                {label}
+                <span className="relative block">
+                  <CardFace card={o.card.card} />
+                  {o.damage > 0 && <span className="absolute right-1 top-1 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{o.damage}</span>}
+                </span>
+                <span className="text-[11px] leading-tight text-slate-300">
+                  {o.active ? 'Active' : 'Bench'}
+                  {hp ? ` · ${Math.max(0, hp - o.damage)}/${hp} HP` : ''}
+                  {o.attached > 0 ? ` · ${o.attached} attached` : ''}
+                </span>
               </button>
             )
           })}
