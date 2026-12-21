@@ -46,13 +46,13 @@ export function PokemonView({ slot, style, selectedUid, targetable, onSelect, on
         )}
       </button>
       {slot.attached.length > 0 && (
-        <ul className="absolute inset-x-0.5 bottom-0.5 flex flex-wrap-reverse justify-center gap-0.5">
+        <ul className="absolute inset-x-0 bottom-0 flex flex-wrap-reverse items-end justify-start gap-px">
           {slot.attached.map((c) => {
             // Basic Energy shows as its type symbol; anything else (Special Energy, Tools) as a name tag.
             const energyType = basicEnergyType(c.card)
             const selected = selectedUid === c.uid
             return (
-              <li key={c.uid} className="min-w-0 max-w-full">
+              <li key={c.uid} className="flex min-w-0 max-w-full">
                 <button
                   type="button"
                   aria-pressed={selected}
@@ -61,7 +61,7 @@ export function PokemonView({ slot, style, selectedUid, targetable, onSelect, on
                   onContextMenu={(e) => onMenu(c.uid, e)}
                   className={
                     energyType
-                      ? `block rounded-full shadow ${selected ? 'ring-2 ring-amber-400' : ''}`
+                      ? `flex rounded-full shadow ${selected ? 'ring-2 ring-amber-400' : ''}`
                       : `block max-w-full truncate rounded px-1 text-[10px] font-semibold leading-4 shadow ${selected ? 'bg-amber-400 text-slate-950' : c.card.category === 'Energy' ? 'bg-emerald-800 text-emerald-50' : 'bg-sky-800 text-sky-50'}`
                   }
                 >
