@@ -7,6 +7,7 @@ import { useUiStore } from '../../store/uiStore'
 import { useValidationContext } from '../useStandardData'
 import { ActionButtons, SelectedSummary } from './ActionPanel'
 import { ActiveSpot } from './ActiveSpot'
+import { AttackDialog } from './AttackDialog'
 import { CardButton, EmptySpot } from './CardFace'
 import { CardMenu } from './CardMenu'
 import { actionsFor } from './cardActions'
@@ -30,11 +31,12 @@ export default function PlaytestScreen() {
   /** The game result the player chose to play on from, so the banner stays away until the result changes. */
   const [dismissedResult, setDismissedResult] = useState<string | null>(null)
 
-  const { menu, pending, openPile, closeMenu, cancelPending, closePile, clearSelection } = board
+  const { menu, pending, openPile, attackOpen, closeMenu, cancelPending, closePile, closeAttack, clearSelection } = board
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (menu) closeMenu()
+      else if (attackOpen) closeAttack()
       else if (pending) cancelPending()
       else if (openPile) closePile()
       else if (logOpen) setLogOpen(false)
@@ -42,7 +44,7 @@ export default function PlaytestScreen() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [menu, pending, openPile, logOpen, closeMenu, cancelPending, closePile, clearSelection])
+  }, [menu, pending, openPile, attackOpen, logOpen, closeMenu, cancelPending, closePile, closeAttack, clearSelection])
 
   // Derived with useMemo, not inside a store selector: a selector returning a new array re-renders forever.
   const warnings = useMemo(() => (game ? computeWarnings(game) : []), [game])
@@ -99,7 +101,7 @@ export default function PlaytestScreen() {
       ? versus
         ? `Set up ${nameOf(me)}: double-click a Basic Pokémon to put it in the Active Spot, then bench any others. Switch sides at the top to set up ${nameOf(them)}, then choose who goes first.`
         : 'Double-click a Basic Pokémon to put it in the Active Spot, bench any others, then start.'
-      : 'Click a card to see what you can do with it. Double-click a card in your hand to play it, or right-click any card for its menu.'
+      : 'Click a card to see what you can do with it. Click your Active Pokémon to attack. Double-click a card in your hand to play it, or right-click any card for its menu.'
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -206,6 +208,8 @@ export default function PlaytestScreen() {
           </aside>
         </div>
       )}
+
+      {attackOpen && <AttackDialog b={b} />}
 
       {openPile && <PilePopup b={b} pile={openPile} cards={pileCards} selected={selectedInPile ? selected : null} actions={actions} />}
 

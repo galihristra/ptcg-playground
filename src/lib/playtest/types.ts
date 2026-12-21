@@ -152,6 +152,13 @@ export type Action =
   | { type: 'SET_CONDITION'; target: string; condition: SpecialCondition | null }
   | { type: 'TOGGLE_POISON'; target: string }
   | { type: 'TOGGLE_BURN'; target: string }
+  /**
+   * The Active Pokémon of the player whose turn it is uses its attack number `index` (0-based, in
+   * card order), then the turn ends. In versus, `damage` (a multiple of 10, Weakness and Resistance
+   * already applied) is put on the opponent's Active Pokémon, which is Knocked Out if that reaches
+   * its HP. In solo the damage is only logged. The attack's text is left to the players.
+   */
+  | { type: 'ATTACK'; index: number; damage?: number }
   // turn / misc
   | { type: 'FLIP_COIN' }
   | { type: 'END_TURN' }

@@ -5,7 +5,7 @@ import { useCallback, useState, type MouseEvent } from 'react'
 import { currentPlayer, findSlot, locate, needsPromotion } from '../../lib/playtest/selectors'
 import type { Action, GameState, PokemonInPlay } from '../../lib/playtest/types'
 import { usePlaytestStore } from '../../store/playtestStore'
-import { defaultAction, type CardAction } from './cardActions'
+import { canOpenAttacks, defaultAction, type CardAction } from './cardActions'
 
 export type Pile = 'deck' | 'discard' | 'lostZone'
 export type Pending = { kind: 'EVOLVE' | 'ATTACH'; uid: string }
@@ -22,6 +22,8 @@ export function useBoard(game: GameState | null) {
   const [pending, setPending] = useState<Pending | null>(null)
   const [openPile, setOpenPile] = useState<OpenPile | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
+  /** The attack dialog for the Active Pokémon of the player whose turn it is. */
+  const [attackOpen, setAttackOpen] = useState(false)
   /** Versus: whose side is at the bottom. It follows the turn when a turn ends. */
   const [viewer, setViewer] = useState(0)
 
@@ -30,28 +32,37 @@ export function useBoard(game: GameState | null) {
   const cancelPending = useCallback(() => setPending(null), [])
   const closeMenu = useCallback(() => setMenu(null), [])
   const closePile = useCallback(() => setOpenPile(null), [])
+  const closeAttack = useCallback(() => setAttackOpen(false), [])
 
   const dispatch = (action: Action) => {
     usePlaytestStore.getState().dispatch(action)
     setPending(null)
     setMenu(null)
+    setAttackOpen(false)
     if (!KEEPS_SELECTION.includes(action.type)) setSelectedUid(null)
-    if (action.type === 'END_TURN' || action.type === 'START_GAME') {
+    if (action.type === 'END_TURN' || action.type === 'ATTACK' || action.type === 'START_GAME') {
       const next = usePlaytestStore.getState().game
       if (next?.mode === 'versus') setViewer(currentPlayer(next))
     }
   }
+  /** Selecting the Active Pokémon of the player whose turn it is also opens its attacks. */
   const select = (uid: string) => {
     setPending(null)
-    setSelectedUid((current) => (current === uid ? null : uid))
+    const attacks = game !== null && canOpenAttacks(game, uid)
+    // Clicking it again after closing the dialog opens the dialog again rather than deselecting.
+    if (attacks && selectedUid === uid && !attackOpen) return setAttackOpen(true)
+    const selecting = selectedUid !== uid
+    setSelectedUid(selecting ? uid : null)
+    setAttackOpen(selecting && attacks)
   }
   /** Runs an action from the action panel, the right-click menu or a double-click. */
   const perform = (action: CardAction, uid: string) => {
     if ('run' in action) return dispatch(action.run)
-    // Picking a target happens on the board, so a pile that covers it closes.
     setMenu(null)
-    setOpenPile(null)
     setSelectedUid(uid)
+    if ('open' in action) return setAttackOpen(true)
+    // Picking a target happens on the board, so a pile that covers it closes.
+    setOpenPile(null)
     setPending({ kind: action.pick, uid })
   }
   const play = (uid: string) => {
@@ -75,6 +86,7 @@ export function useBoard(game: GameState | null) {
     pending,
     openPile,
     menu,
+    attackOpen,
     viewer,
     setViewer,
     dispatch,
@@ -86,6 +98,7 @@ export function useBoard(game: GameState | null) {
     clearSelection,
     cancelPending,
     closeMenu,
+    closeAttack,
     showPile: (player: number, pile: Pile) => setOpenPile({ player, pile }),
     closePile,
   }
