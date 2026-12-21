@@ -6,12 +6,6 @@ import { EnergyCost, EnergyIcon } from './EnergyIcon'
 import { btn, primaryBtn } from './ui'
 import type { Board } from './useBoard'
 
-const ENERGY_LABEL = {
-  ok: { text: 'Enough Energy attached', className: 'text-emerald-400' },
-  short: { text: 'Not enough Energy attached', className: 'text-red-400' },
-  unknown: { text: 'Check the Special Energy attached', className: 'text-amber-300' },
-} as const
-
 const MODIFIER_HINT = {
   '+': 'The damage can go up: see the text, then adjust it.',
   '×': 'The damage is multiplied: see the text, then adjust it.',
@@ -102,20 +96,29 @@ export function AttackDialog({ b }: { b: Board }) {
 
         <ul className="space-y-2">
           {attacks.map((a, i) => {
-            const status = ENERGY_LABEL[energyStatus(a.cost, active.attached)]
+            const status = energyStatus(a.cost, active.attached)
+            // What Special Energy provides depends on its text, so 'unknown' stays usable.
+            const disabled = status === 'short'
             const isChosen = chosen === i
             const dmg = damageLabel(a.damage)
             const modifier = parseDamage(a.damage).modifier
             return (
-              <li key={`${a.name}-${i}`} className={`rounded-lg border ${isChosen ? 'border-amber-400 bg-slate-900' : 'border-slate-800 bg-slate-900/50'}`}>
-                <button type="button" aria-pressed={isChosen} className="block w-full p-3 text-left" onClick={() => choose(i)}>
+              <li key={`${a.name}-${i}`} className={`rounded-lg border ${isChosen ? 'border-amber-400 bg-slate-900' : 'border-slate-800 bg-slate-900/50'} ${disabled ? 'opacity-45' : ''}`}>
+                <button
+                  type="button"
+                  aria-pressed={isChosen}
+                  disabled={disabled}
+                  title={disabled ? 'Not enough Energy attached' : undefined}
+                  className={`block w-full p-3 text-left ${disabled ? 'cursor-not-allowed' : ''}`}
+                  onClick={() => choose(i)}
+                >
                   <span className="flex items-center gap-2">
                     <EnergyCost cost={a.cost} />
                     <span className="mr-auto text-sm font-semibold text-slate-100">{a.name}</span>
                     {dmg && <span className="text-lg font-bold tabular-nums text-slate-100">{dmg}</span>}
                   </span>
                   {a.effect && <span className="mt-1.5 block text-sm leading-snug text-slate-300">{a.effect}</span>}
-                  <span className={`mt-1.5 block text-[11px] font-medium ${status.className}`}>{status.text}</span>
+                  {status === 'unknown' && <span className="mt-1.5 block text-[11px] font-medium text-amber-300">Check the Special Energy attached</span>}
                 </button>
 
                 {isChosen && (
@@ -166,7 +169,6 @@ export function AttackDialog({ b }: { b: Board }) {
                     )}
                     <button type="button" className={`${primaryBtn} w-full py-2 text-sm`} onClick={use}>
                       Use {a.name}
-                      {placed > 0 ? ` (${placed})` : ''} and end turn
                     </button>
                   </div>
                 )}
