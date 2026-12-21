@@ -17,6 +17,12 @@ export interface CardAttack {
   effect?: string
 }
 
+/** A Weakness or Resistance. TCGdex values look like '×2' and '-30'. */
+export interface CardTypeModifier {
+  type: string
+  value?: string
+}
+
 export interface CardAbility {
   name: string
   type?: string
@@ -43,6 +49,9 @@ export interface Card extends CardBrief {
   effect?: string
   attacks?: CardAttack[]
   abilities?: CardAbility[]
+  /** Missing on decks saved before these fields were mapped. */
+  weaknesses?: CardTypeModifier[]
+  resistances?: CardTypeModifier[]
   retreat?: number
   illustrator?: string
 }

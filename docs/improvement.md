@@ -147,8 +147,12 @@ Add a few React Testing Library tests for the main versus flows: start a versus 
 | 5 | 2.1, 2.2, 2.3 | Hot-seat polish. |
 | 6 | 3.2, 3.4, 4.2 | Robustness and tests. |
 
+## Attacking
+
+Done. `{ type: 'ATTACK', index, damage? }` has the Active Pokémon of the player whose turn it is use an attack, then ends the turn. In versus the damage goes on the opponent's Active Pokémon, which is Knocked Out (and the attacker owed its Prize cards) when the damage reaches its HP; in solo it is only logged. Clicking your Active Pokémon during your turn (or "Attack…" in its actions) opens a dialog listing its attacks with their Energy cost, damage and text, whether the attached Energy pays for each, and the rules that forbid attacking (going first on turn 1, Asleep, Paralyzed) or need a coin flip (Confused). The damage can be adjusted before use, with Weakness ×2 and Resistance toggles that start on when the card data has them (`weaknesses` and `resistances` are now mapped from TCGdex; older saved decks don't have them). Helpers are in `lib/playtest/attacks.ts`.
+
 ## Out of scope
 
-- Automatic card effects (attacks, Abilities, Trainer text). Effects stay manual for now.
+- Automatic card effects (attack text, Abilities, Trainer text). Only an attack's damage is applied; the rest stays manual.
 - Online play between two devices.
 - Formats other than current Standard.

@@ -1,6 +1,7 @@
 // The playtest engine: (state, action) => state. Pure and deterministic; it never throws.
 // Invalid actions return the same state reference (see reducer/zones.ts for the logging rule).
 
+import { attack } from './reducer/attack'
 import { addDamage, attach, evolve, knockOut, playToBench, playTrainer, promote, retreat, setCondition, switchActive, toggleBurn, togglePoison } from './reducer/board'
 import {
   coinFlip,
@@ -46,6 +47,8 @@ export function reduce(state: GameState, action: Action): GameState {
       return drawMulliganBonus(state, action)
     case 'FLIP_COIN':
       return coinFlip(state)
+    case 'ATTACK':
+      return attack(state, action)
     case 'END_TURN':
       return endTurn(state)
     case 'RESET':

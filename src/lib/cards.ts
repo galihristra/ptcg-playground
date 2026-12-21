@@ -53,6 +53,8 @@ export function toCard(raw: Raw): Card {
     effect: raw.effect,
     attacks: raw.attacks?.map((a: Raw) => ({ name: a.name, cost: a.cost, damage: a.damage, effect: a.effect })),
     abilities: raw.abilities?.map((a: Raw) => ({ name: a.name, type: a.type, effect: a.effect })),
+    weaknesses: raw.weaknesses?.map((w: Raw) => ({ type: w.type, value: w.value })),
+    resistances: raw.resistances?.map((r: Raw) => ({ type: r.type, value: r.value })),
     retreat: raw.retreat,
     illustrator: raw.illustrator,
   }

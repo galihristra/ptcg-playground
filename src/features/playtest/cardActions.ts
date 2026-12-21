@@ -1,6 +1,6 @@
 // What the player can do with the selected card, as plain data. Pure, so it can be tested without React.
 
-import { allPokemonInPlay, findInPlay, locate, topCard } from '../../lib/playtest/selectors'
+import { allPokemonInPlay, currentPlayer, findInPlay, locate, topCard } from '../../lib/playtest/selectors'
 import type { Action, GameState, SpecialCondition } from '../../lib/playtest/types'
 import { isBasicPokemon } from '../../lib/types'
 
@@ -11,6 +11,8 @@ export type CardAction = {
   | { run: Action }
   /** Needs a Pokémon in play as the target: the screen asks the player to pick one. */
   | { pick: 'EVOLVE' | 'ATTACH' }
+  /** Opens the attack dialog for the Active Pokémon of the player whose turn it is. */
+  | { open: 'ATTACK' }
 )
 
 const CONDITIONS: { value: SpecialCondition; label: string }[] = [
@@ -38,6 +40,7 @@ export function actionsFor(game: GameState, uid: string, viewer?: number): CardA
   if (loc.where === 'stack') {
     const slot = findInPlay(game, uid)
     if (!slot || topCard(slot).uid !== uid) return []
+    if (canOpenAttacks(game, uid)) out.push({ label: 'Attack…', tone: 'primary', open: 'ATTACK' })
     if (loc.zone === 'bench') {
       if (!player.active) out.push({ label: 'Promote to Active', tone: 'primary', run: { type: 'PROMOTE', benchTarget: slot.id } })
       else if (isOpponent) out.push({ label: 'Switch to Active (card effect)', tone: 'primary', run: { type: 'SWITCH', benchTarget: slot.id } })
@@ -99,10 +102,17 @@ export function defaultAction(game: GameState, uid: string): CardAction | null {
   if (!loc || loc.where !== 'zone' || loc.zone !== 'hand') return null
   const action = actionsFor(game, uid).find((a) => a.tone === 'primary')
   if (!action) return null
-  if ('run' in action) return action
+  if (!('pick' in action)) return action
   const inPlay = allPokemonInPlay(game, loc.owner)
   const { evolveFrom } = loc.card.card
   const targets = action.pick === 'EVOLVE' && evolveFrom ? inPlay.filter((slot) => topCard(slot).card.name === evolveFrom) : inPlay
   if (targets.length !== 1) return action
   return { label: action.label, tone: action.tone, run: { type: action.pick, uid, target: targets[0].id } }
+}
+
+/** True for the top card of the Active Pokémon of the player whose turn it is, during play, when it has attacks. */
+export function canOpenAttacks(game: GameState, uid: string): boolean {
+  if (game.phase !== 'playing') return false
+  const active = game.players[currentPlayer(game)]?.active
+  return active !== null && active !== undefined && topCard(active).uid === uid && (topCard(active).card.attacks?.length ?? 0) > 0
 }
