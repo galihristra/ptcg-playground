@@ -1,6 +1,10 @@
-// Energy symbols drawn as small coloured circles, for attack costs and attached Energy.
+// Energy symbols for attack costs and attached Energy. Each type's image is read from
+// public/energy/<type>.svg (e.g. public/energy/fire.svg). A type without an image falls back to a
+// coloured circle with a letter.
 
-const STYLE: Record<string, { letter: string; className: string }> = {
+import { useState } from 'react'
+
+const FALLBACK: Record<string, { letter: string; className: string }> = {
   Grass: { letter: 'G', className: 'bg-green-600 text-white' },
   Fire: { letter: 'R', className: 'bg-red-600 text-white' },
   Water: { letter: 'W', className: 'bg-sky-500 text-white' },
@@ -14,19 +18,25 @@ const STYLE: Record<string, { letter: string; className: string }> = {
   Colorless: { letter: 'C', className: 'bg-slate-100 text-slate-700' },
 }
 
+export const energyIconUrl = (type: string) => `${import.meta.env.BASE_URL}energy/${type.toLowerCase()}.svg`
+
 export function EnergyIcon({ type, size = 'md' }: { type: string; size?: 'sm' | 'md' }) {
-  const style = STYLE[type] ?? { letter: type.slice(0, 1).toUpperCase(), className: 'bg-slate-600 text-white' }
+  const [missing, setMissing] = useState(false)
   const dims = size === 'sm' ? 'h-4 w-4 text-[9px]' : 'h-5 w-5 text-[11px]'
+  const label = `${type} Energy`
+  if (!missing) return <img src={energyIconUrl(type)} alt={label} title={label} className={`inline-block shrink-0 ${dims}`} onError={() => setMissing(true)} />
+
+  const style = FALLBACK[type] ?? { letter: type.slice(0, 1).toUpperCase(), className: 'bg-slate-600 text-white' }
   return (
-    <span role="img" aria-label={`${type} Energy`} title={`${type} Energy`} className={`inline-flex shrink-0 items-center justify-center rounded-full font-bold leading-none shadow ${dims} ${style.className}`}>
+    <span role="img" aria-label={label} title={label} className={`inline-flex shrink-0 items-center justify-center rounded-full font-bold leading-none shadow ${dims} ${style.className}`}>
       {style.letter}
     </span>
   )
 }
 
-/** An attack's cost as a row of symbols. A free attack shows a dash. */
+/** An attack's cost as a row of symbols. A free attack says so. */
 export function EnergyCost({ cost }: { cost: string[] | undefined }) {
-  if (!cost || cost.length === 0) return <span className="text-xs text-slate-500" title="No Energy cost">Free</span>
+  if (!cost || cost.length === 0) return <span className="text-xs text-slate-500">Free</span>
   return (
     <span className="inline-flex flex-wrap gap-0.5" aria-label={`Cost: ${cost.join(', ')}`}>
       {cost.map((type, i) => (
