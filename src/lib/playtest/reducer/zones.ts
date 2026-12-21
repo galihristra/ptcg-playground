@@ -162,6 +162,14 @@ export function handToDeck(state: GameState, action: Of<'HAND_TO_DECK'>): GameSt
   return appendLog({ ...withPlayer(state, player, { hand: [], deck: [...deck, ...mixed.cards] }), rng: mixed.seed }, `Put the hand (${cards}) on the bottom of the deck in random order.`, player)
 }
 
+export function addAttackBonus(state: GameState, action: Of<'ADD_ATTACK_BONUS'>): GameState {
+  const { player, bonus } = action
+  if (!isPlayer(state, player) || !Number.isInteger(bonus?.amount) || bonus.amount <= 0) return state
+  const next = withCounts(state, player, (t) => ({ ...t, attackBonuses: [...t.attackBonuses, bonus] }))
+  const against = bonus.against === 'any' ? "the opponent's Active Pokémon" : bonus.against === 'ex' ? "the opponent's Active Pokémon ex" : "the opponent's Active Pokémon ex or V"
+  return appendLog(next, `${bonus.source}: attacks${bonus.attackerNoRuleBox ? ' by Pokémon without a Rule Box' : ''} do ${bonus.amount} more damage to ${against} this turn.`, player)
+}
+
 export function shuffleDeck(state: GameState, action: Of<'SHUFFLE_DECK'>): GameState {
   const player = action.player ?? currentPlayer(state)
   if (!isPlayer(state, player)) return state

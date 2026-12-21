@@ -189,7 +189,7 @@ describe('hand-written effects', () => {
   it('a step with nothing to do leaves a note, e.g. Switch with an empty Bench', () => {
     const { state, uid } = toHand(versus(), 0, 'Switch')
     const { run: r } = play(state, uid)
-    expect(r.notes).toEqual(['You have no Benched Pokémon to switch with.'])
+    expect(r.notes).toEqual(['You have no Benched Pokémon this card can switch in.'])
   })
 
   it('Nest Ball offers only Basic Pokémon from the deck, puts the pick on the Bench and shuffles', () => {

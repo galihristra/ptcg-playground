@@ -5,6 +5,7 @@ import { attack } from './reducer/attack'
 import { pokemonCheckup } from './reducer/checkup'
 import { addDamage, attach, evolve, knockOut, playToBench, playTrainer, promote, retreat, setCondition, switchActive, toggleBurn, togglePoison } from './reducer/board'
 import {
+  addAttackBonus,
   coinFlip,
   discardHand,
   draw,
@@ -60,6 +61,8 @@ export function reduce(state: GameState, action: Action): GameState {
       return discardHand(state, action)
     case 'HAND_TO_DECK':
       return handToDeck(state, action)
+    case 'ADD_ATTACK_BONUS':
+      return addAttackBonus(state, action)
     case 'BATCH':
       return batch(state, action)
     case 'POKEMON_CHECKUP':

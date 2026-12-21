@@ -5,20 +5,18 @@ import { CardFace } from './CardFace'
 import { btn, primaryBtn } from './ui'
 import type { Board } from './useBoard'
 
-/** One question of an effect: which cards, or which Pokémon. Keyed by step so the picks reset between questions. */
+/** One question of an effect: which cards, which Pokémon, or which option. Keyed by step so the picks reset between questions. */
 function Question({ request, onChoose }: { request: EffectRequest; onChoose: (picks: string[]) => void }) {
   const [picks, setPicks] = useState<string[]>([])
-  const toggle = (id: string, single: boolean) => setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : single ? [id] : [...p, id]))
 
-  if (request.kind === 'pokemon') {
+  if (request.kind === 'option') {
     return (
       <section className="space-y-2">
         <p className="text-sm font-medium">{request.prompt}</p>
-        <div className="flex flex-wrap gap-1.5">
-          {request.options.map((o) => (
-            <button key={o.slotId} type="button" className={btn} onClick={() => onChoose([o.slotId])}>
-              {o.card.card.name}
-              {o.damage > 0 && <span className="ml-1 text-red-300">({o.damage} damage)</span>}
+        <div className="flex flex-col gap-1.5">
+          {request.options.map((label, i) => (
+            <button key={label} type="button" className={`${btn} text-left`} onClick={() => onChoose([String(i)])}>
+              {label}
             </button>
           ))}
         </div>
@@ -26,40 +24,83 @@ function Question({ request, onChoose }: { request: EffectRequest; onChoose: (pi
     )
   }
 
-  const { min, max, options } = request
-  const single = max === 1
+  const { min, max } = request
+  const single = max === 1 && min === 1
+  const toggle = (id: string) => setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : max === 1 ? [id] : [...p, id]))
   const ok = picks.length >= min && picks.length <= max
   const countText = min === max ? `${picks.length} of ${max} chosen` : `${picks.length} chosen, up to ${max}`
+  const footer = (
+    <div className="flex items-center gap-2">
+      <span className="mr-auto text-xs text-slate-400">{countText}</span>
+      <button type="button" className={primaryBtn} disabled={!ok} onClick={() => onChoose(picks)}>
+        {picks.length === 0 && min === 0 ? 'Choose none' : 'Confirm'}
+      </button>
+    </div>
+  )
+
+  if (request.kind === 'pokemon') {
+    return (
+      <section className="space-y-2">
+        <p className="text-sm font-medium">{request.prompt}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {request.options.map((o) => {
+            const on = picks.includes(o.slotId)
+            const label = (
+              <>
+                {o.card.card.name}
+                {o.damage > 0 && <span className="ml-1 text-red-300">({o.damage} damage)</span>}
+              </>
+            )
+            return single ? (
+              <button key={o.slotId} type="button" className={btn} onClick={() => onChoose([o.slotId])}>
+                {label}
+              </button>
+            ) : (
+              <button
+                key={o.slotId}
+                type="button"
+                aria-pressed={on}
+                disabled={!on && max > 1 && picks.length >= max}
+                className={`${btn} ${on ? 'ring-2 ring-amber-400' : ''}`}
+                onClick={() => toggle(o.slotId)}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
+        {!single && footer}
+      </section>
+    )
+  }
+
   return (
     <section className="space-y-2">
       <p className="text-sm font-medium">{request.prompt}</p>
-      {options.length === 0 ? (
+      {request.options.length === 0 ? (
         <p className="text-xs text-slate-400">No card fits.</p>
       ) : (
         <div className="grid max-h-[50dvh] grid-cols-4 gap-2 overflow-y-auto p-0.5 sm:grid-cols-6">
-          {options.map((c) => {
-            const on = picks.includes(c.uid)
+          {request.options.map((c) => {
+            const at = picks.indexOf(c.uid)
+            const on = at >= 0
             return (
               <button
                 key={c.uid}
                 type="button"
                 aria-pressed={on}
-                disabled={!on && !single && picks.length >= max}
-                onClick={() => toggle(c.uid, single)}
-                className={`rounded-lg disabled:opacity-40 ${on ? 'ring-2 ring-amber-400' : 'ring-1 ring-transparent hover:ring-slate-500'}`}
+                disabled={!on && max > 1 && picks.length >= max}
+                onClick={() => toggle(c.uid)}
+                className={`relative rounded-lg disabled:opacity-40 ${on ? 'ring-2 ring-amber-400' : 'ring-1 ring-transparent hover:ring-slate-500'}`}
               >
                 <CardFace card={c.card} />
+                {on && request.ordered && <span className="absolute left-1 top-1 rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-slate-950">{at + 1}</span>}
               </button>
             )
           })}
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <span className="mr-auto text-xs text-slate-400">{countText}</span>
-        <button type="button" className={primaryBtn} disabled={!ok} onClick={() => onChoose(picks)}>
-          {picks.length === 0 && min === 0 ? 'Choose none' : 'Confirm'}
-        </button>
-      </div>
+      {footer}
     </section>
   )
 }
@@ -88,7 +129,7 @@ export function EffectDialog({ b }: { b: Board }) {
           <p className="mt-1 text-xs text-slate-400">{run.effect.summary}</p>
         </header>
 
-        {!done && run.request && <Question key={run.step} request={run.request} onChoose={b.chooseEffect} />}
+        {!done && run.request && <Question key={`${run.step}:${run.steps.length}`} request={run.request} onChoose={b.chooseEffect} />}
 
         {done && (
           <section className="space-y-1">

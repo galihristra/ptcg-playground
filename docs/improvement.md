@@ -189,7 +189,9 @@ First part done, for Trainers, in `src/lib/playtest/effects/`:
 - `run.ts`: resolves the steps against a working copy of the game, asking for a choice only when there is one, and returns a single `BATCH` action, so cancelling changes nothing and one undo takes the whole effect back. New generic actions: `BATCH`, `DISCARD_HAND`, `HAND_TO_DECK`.
 - UI: a Trainer with a known effect offers **Play with effect…** (also on double-click) and **Play (effect by hand)**. The effect dialog asks each question, shows the resulting log lines, and applies them on **Apply**.
 
-Next: Galih's staple list, Abilities, and attack effects (extra damage, coin flips, Special Conditions) feeding the attack dialog.
+Galih's Supporter list (Dec 2026) is in the registry, written from each card's TCGdex text, which added steps for draw-until, discard down to N or up to N with draws per discard, searches to the top of the deck or to attach, attaching from the deck to several Pokémon, full heals that return Energy, filtered switches, "if you do", choices (Kieran), condition checks shown as warnings, and attack bonuses for the turn (`TurnCounts.attackBonuses`, `ADD_ATTACK_BONUS`), which the attack dialog adds to an attack that does damage. Acerola's Mischief stays manual: its protection lasts through the opponent's turn.
+
+Next: Galih's Items, Tools and Stadiums, Abilities, and attack effects (extra damage, coin flips, Special Conditions) feeding the attack dialog.
 
 ## Out of scope
 

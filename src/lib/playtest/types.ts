@@ -41,6 +41,17 @@ export type PokemonInPlay = {
   evolutionsOnTurn: number
 }
 
+/** Extra damage for attacks this turn from a card effect (Black Belt's Training). Applied before Weakness and Resistance. */
+export type AttackBonus = {
+  amount: number
+  /** The defending Active Pokémon it applies to. */
+  against: 'any' | 'ex' | 'exOrV'
+  /** Only attacks by Pokémon without a Rule Box. */
+  attackerNoRuleBox?: boolean
+  /** The card that gave it, for the attack dialog. */
+  source: string
+}
+
 /** Per-turn counters, reset by END_TURN. Counters (not booleans) so a second play in a turn is visible to warnings. */
 export type TurnCounts = {
   energyAttached: number
@@ -51,6 +62,8 @@ export type TurnCounts = {
   sameNameStadiums: number
   /** Cards drawn with DRAW this turn. 0 at the start of a turn, so it also tells whether the turn's draw happened. */
   cardsDrawn: number
+  /** Damage bonuses for attacks this turn. */
+  attackBonuses: AttackBonus[]
 }
 
 export type LogEntry = {
@@ -188,6 +201,8 @@ export type Action =
    * nothing are skipped.
    */
   | { type: 'BATCH'; actions: Action[] }
+  /** Attacks by this player's Pokémon do more damage this turn (card effects). */
+  | { type: 'ADD_ATTACK_BONUS'; player: number; bonus: AttackBonus }
   // turn / misc
   /** Runs Pokémon Checkup now, for when automatic Checkup is off. */
   | { type: 'POKEMON_CHECKUP' }
