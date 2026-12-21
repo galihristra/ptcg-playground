@@ -1,4 +1,6 @@
 import { currentPlayer, ownTurn } from '../../lib/playtest/selectors'
+import { useHistoryAvailability } from '../../store/playtestStore'
+import { AutoplayMenu } from './AutoplayMenu'
 import { btn, primaryBtn } from './ui'
 import type { Board } from './useBoard'
 
@@ -26,6 +28,8 @@ export function PlaytestHeader({ b, me, them, deckStatus, warningCount, showOppo
   const turnOwner = currentPlayer(game)
   const meP = game.players[me]
   const turnP = game.players[turnOwner]
+  const { canUndo, canRedo } = useHistoryAvailability()
+  const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-800 bg-slate-950 px-3 py-1.5">
@@ -50,6 +54,15 @@ export function PlaytestHeader({ b, me, them, deckStatus, warningCount, showOppo
       </p>
 
       <div className="ml-auto flex flex-wrap items-center gap-1.5">
+        <div role="group" aria-label="History" className="flex gap-1">
+          <button type="button" className={btn} disabled={!canUndo} onClick={b.undo} title={`Undo the last action (${mod}Z)`}>
+            Undo
+          </button>
+          <button type="button" className={btn} disabled={!canRedo} onClick={b.redo} title={`Redo (${mod}Shift+Z)`}>
+            Redo
+          </button>
+        </div>
+        <span className="mx-1 h-5 w-px bg-slate-800" aria-hidden />
         {game.phase === 'setup' ? (
           <>
             <button type="button" className={btn} onClick={() => dispatch({ type: 'MULLIGAN', player: me })}>
@@ -67,12 +80,17 @@ export function PlaytestHeader({ b, me, them, deckStatus, warningCount, showOppo
           </>
         ) : (
           <>
-            <button type="button" className={primaryBtn} disabled={turnP.deck.length === 0} onClick={() => dispatch({ type: 'DRAW', count: 1, player: turnOwner })}>
+            <button type="button" className={game.automation.turnDraw ? btn : primaryBtn} disabled={turnP.deck.length === 0} onClick={() => dispatch({ type: 'DRAW', count: 1, player: turnOwner })}>
               {versus ? `Draw for ${turnP.name}` : 'Draw'}
             </button>
             <button type="button" className={btn} onClick={() => dispatch({ type: 'FLIP_COIN' })}>
               Flip coin
             </button>
+            {!game.automation.checkup && (
+              <button type="button" className={btn} onClick={() => dispatch({ type: 'POKEMON_CHECKUP' })} title="Apply Poison, Burn, Asleep and Paralysis now">
+                Checkup
+              </button>
+            )}
             <button type="button" className={btn} onClick={() => dispatch({ type: 'END_TURN' })}>
               End turn
             </button>
@@ -104,6 +122,7 @@ export function PlaytestHeader({ b, me, them, deckStatus, warningCount, showOppo
           Log
           {warningCount > 0 && <span className="ml-1.5 rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-slate-950">{warningCount}</span>}
         </button>
+        <AutoplayMenu b={b} />
         <button type="button" className={btn} onClick={onRestart}>
           Restart
         </button>

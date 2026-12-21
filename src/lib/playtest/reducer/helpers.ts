@@ -100,6 +100,7 @@ export function newSlot(state: GameState, card: CardInstance): { state: GameStat
     poisoned: false,
     burned: false,
     condition: null,
+    conditionSinceTurn: null,
     enteredPlayOnTurn: state.turn,
     evolvedOnTurn: null,
     evolutionsOnTurn: 0,

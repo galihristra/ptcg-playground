@@ -3,7 +3,8 @@
 
 import { currentPlayer, opponentOf, topCard } from '../selectors'
 import type { Action, GameState } from '../types'
-import { knockOut } from './board'
+import { flipCoin } from '../rng'
+import { knockOutAtHp } from './board'
 import { appendLog, updateSlot } from './helpers'
 import { endTurn } from './zones'
 
@@ -19,14 +20,24 @@ export function attack(state: GameState, action: Of<'ATTACK'>): GameState {
   if (!attacker || !used) return state
 
   const name = topCard(attacker).card.name
-  const defender = state.mode === 'versus' ? state.players[opponentOf(player)].active : null
   let next = state
+  if (attacker.condition === 'confused' && state.automation.confusion) {
+    const flip = flipCoin(state.rng)
+    next = { ...next, rng: flip.seed }
+    if (!flip.heads) {
+      const total = attacker.damage + 30
+      next = updateSlot(next, attacker.id, (slot) => ({ ...slot, damage: total }))
+      next = appendLog(next, `${name} is Confused and tried to use ${used.name}. Coin flip: tails, the attack failed and ${name} took 30 damage (${total} total).`, player)
+      return endTurn(knockOutAtHp(next))
+    }
+    next = appendLog(next, `${name} is Confused. Coin flip: heads, the attack goes ahead.`, player)
+  }
+  const defender = state.mode === 'versus' ? state.players[opponentOf(player)].active : null
   if (defender && damage > 0) {
     const total = defender.damage + damage
     next = appendLog(next, `${name} used ${used.name}: ${damage} damage to ${topCard(defender).card.name} (${total} total).`, player)
     next = updateSlot(next, defender.id, (slot) => ({ ...slot, damage: total }))
-    const hp = topCard(defender).card.hp
-    if (hp !== undefined && total >= hp) next = knockOut(next, { type: 'KNOCK_OUT', target: defender.id })
+    next = knockOutAtHp(next)
   } else {
     const note = damage > 0 ? ` for ${damage} damage` : ''
     next = appendLog(next, `${name} used ${used.name}${note}.`, player)

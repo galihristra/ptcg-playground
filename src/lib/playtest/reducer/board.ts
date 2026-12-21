@@ -5,7 +5,7 @@
 
 import { normalizeName } from '../../legality'
 import { prizeValue } from '../../types'
-import { findSlot, locate, opponentOf, stadiumInPlay, topCard } from '../selectors'
+import { allPokemonInPlay, findSlot, locate, opponentOf, stadiumInPlay, topCard } from '../selectors'
 import type { Action, GameState, PokemonInPlay, SpecialCondition } from '../types'
 import { appendLog, placeCard, plural, takeCard, updateSlot, withCounts, withPlayer } from './helpers'
 
@@ -13,7 +13,7 @@ type Of<T extends Action['type']> = Extract<Action, { type: T }>
 
 const nameOf = (slot: PokemonInPlay) => topCard(slot).card.name
 const withNotes = (text: string, notes: string[]) => (notes.length > 0 ? `${text} (${notes.join('; ')}).` : `${text}.`)
-const clearConditions = (slot: PokemonInPlay): PokemonInPlay => ({ ...slot, condition: null, poisoned: false, burned: false })
+const clearConditions = (slot: PokemonInPlay): PokemonInPlay => ({ ...slot, condition: null, conditionSinceTurn: null, poisoned: false, burned: false })
 
 /** Hand -> a new Benched Pokémon. */
 export function playToBench(state: GameState, action: Of<'PLAY_TO_BENCH'>): GameState {
@@ -142,7 +142,23 @@ export function knockOut(state: GameState, action: Of<'KNOCK_OUT'>): GameState {
   return appendLog(next, `${nameOf(target.slot)} was Knocked Out (${plural(cards.length, 'card')} discarded).`, target.owner)
 }
 
-/** Adds damage in multiples of 10; a negative amount heals. Damage never goes below 0. */
+/**
+ * With automatic Knock Outs on, Knocks Out every Pokémon in play whose damage has reached its HP,
+ * player 0's first. Pokémon without HP in the card data are left alone. Only during play.
+ */
+export function knockOutAtHp(state: GameState): GameState {
+  if (!state.automation.knockOuts || state.phase !== 'playing') return state
+  let next = state
+  state.players.forEach((_, player) => {
+    for (const slot of allPokemonInPlay(state, player)) {
+      const hp = topCard(slot).card.hp
+      if (hp !== undefined && hp > 0 && slot.damage >= hp) next = knockOut(next, { type: 'KNOCK_OUT', target: slot.id })
+    }
+  })
+  return next
+}
+
+/** Adds damage in multiples of 10; a negative amount heals. Damage never goes below 0. A Pokémon whose damage reaches its HP is Knocked Out when automatic Knock Outs are on. */
 export function addDamage(state: GameState, action: Of<'ADD_DAMAGE'>): GameState {
   const target = findSlot(state, action.target)
   if (!target || !Number.isInteger(action.amount) || action.amount === 0 || action.amount % 10 !== 0) return state
@@ -151,13 +167,14 @@ export function addDamage(state: GameState, action: Of<'ADD_DAMAGE'>): GameState
   const next = updateSlot(state, target.slot.id, (slot) => ({ ...slot, damage }))
   const change = damage - target.slot.damage
   const name = nameOf(target.slot)
-  return appendLog(next, change > 0 ? `${name} took ${change} damage (${damage} total).` : `Healed ${-change} damage from ${name} (${damage} left).`, target.owner)
+  const logged = appendLog(next, change > 0 ? `${name} took ${change} damage (${damage} total).` : `Healed ${-change} damage from ${name} (${damage} left).`, target.owner)
+  return change > 0 ? knockOutAtHp(logged) : logged
 }
 
 export function setCondition(state: GameState, action: Of<'SET_CONDITION'>): GameState {
   const target = findSlot(state, action.target)
   if (!target || target.slot.condition === action.condition) return state
-  const next = updateSlot(state, target.slot.id, (slot) => ({ ...slot, condition: action.condition }))
+  const next = updateSlot(state, target.slot.id, (slot) => ({ ...slot, condition: action.condition, conditionSinceTurn: action.condition === null ? null : state.turn }))
   const label = (c: SpecialCondition) => `${c[0].toUpperCase()}${c.slice(1)}`
   const name = nameOf(target.slot)
   if (action.condition !== null) return appendLog(next, `${name} is now ${label(action.condition)}.`, target.owner)

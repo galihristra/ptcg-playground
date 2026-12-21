@@ -32,6 +32,8 @@ export type PokemonInPlay = {
   burned: boolean
   /** Asleep, Confused and Paralyzed are mutually exclusive. */
   condition: SpecialCondition | null
+  /** Turn the current `condition` was set on, or null without one. Pokémon Checkup uses it to know when Paralysis ends. */
+  conditionSinceTurn: number | null
   enteredPlayOnTurn: number
   /** Turn of the most recent evolution, or null if it has not evolved since entering play. */
   evolvedOnTurn: number | null
@@ -90,6 +92,23 @@ export type PlayerState = {
 }
 
 /**
+ * What the engine does by itself. Each step is logged and can be undone, and every one can still be
+ * done by hand with the generic actions.
+ */
+export type Automation = {
+  /** Draw a card for the player whose turn starts (also turn 1, as in current rules). */
+  turnDraw: boolean
+  /** Run Pokémon Checkup between turns: Poison, Burn, Asleep and Paralysis. */
+  checkup: boolean
+  /** Knock Out any Pokémon whose damage reaches its HP, after an attack, a damage change or Checkup. */
+  knockOuts: boolean
+  /** Flip the coin for a Confused attacker: on tails the attack fails and it takes 30 damage. */
+  confusion: boolean
+}
+
+export type AutomationKey = keyof Automation
+
+/**
  * 'solo' plays one deck alone (goldfishing). 'versus' is hot-seat: one person plays both decks,
  * player 0 and player 1, taking turns.
  */
@@ -111,6 +130,7 @@ export type GameState = {
   rng: number
   /** Every uid in the game, for the conservation invariant. */
   initialUids: string[]
+  automation: Automation
   log: LogEntry[]
 }
 
@@ -160,6 +180,9 @@ export type Action =
    */
   | { type: 'ATTACK'; index: number; damage?: number }
   // turn / misc
+  /** Runs Pokémon Checkup now, for when automatic Checkup is off. */
+  | { type: 'POKEMON_CHECKUP' }
+  | { type: 'SET_AUTOMATION'; key: AutomationKey; value: boolean }
   | { type: 'FLIP_COIN' }
   | { type: 'END_TURN' }
   | { type: 'RESET'; seed?: number }

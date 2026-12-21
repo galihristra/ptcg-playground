@@ -2,6 +2,7 @@
 // Invalid actions return the same state reference (see reducer/zones.ts for the logging rule).
 
 import { attack } from './reducer/attack'
+import { pokemonCheckup } from './reducer/checkup'
 import { addDamage, attach, evolve, knockOut, playToBench, playTrainer, promote, retreat, setCondition, switchActive, toggleBurn, togglePoison } from './reducer/board'
 import {
   coinFlip,
@@ -13,6 +14,7 @@ import {
   placeOpening,
   putOnBottom,
   reset,
+  setAutomation,
   shuffleDeck,
   skipPendingPrizes,
   startGame,
@@ -45,6 +47,10 @@ export function reduce(state: GameState, action: Action): GameState {
       return skipPendingPrizes(state, action)
     case 'DRAW_MULLIGAN_BONUS':
       return drawMulliganBonus(state, action)
+    case 'POKEMON_CHECKUP':
+      return pokemonCheckup(state)
+    case 'SET_AUTOMATION':
+      return setAutomation(state, action)
     case 'FLIP_COIN':
       return coinFlip(state)
     case 'ATTACK':

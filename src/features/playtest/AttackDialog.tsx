@@ -165,7 +165,7 @@ export function AttackDialog({ b }: { b: Board }) {
                             Total: <span className="font-semibold tabular-nums">{total}</span>
                           </p>
                         )}
-                        {defenderLeft !== null && total > 0 && total >= defenderLeft && <p className="text-xs font-semibold text-red-300">This Knocks Out {defenderCard?.name}.</p>}
+                        {defenderLeft !== null && total > 0 && total >= defenderLeft && <p className="text-xs font-semibold text-red-300">{game.automation.knockOuts ? `This Knocks Out ${defenderCard?.name}.` : `This reaches ${defenderCard?.name}’s HP. Knock it Out by hand.`}</p>}
                       </>
                     )}
                     <button type="button" className={`${primaryBtn} w-full py-2 text-sm`} onClick={use}>

@@ -2,7 +2,7 @@
 
 import type { DeckEntry } from '../validation'
 import { shuffle } from './rng'
-import type { CardInstance, GameState, LogEntry, PlayerState, TurnCounts } from './types'
+import type { Automation, CardInstance, GameState, LogEntry, PlayerState, TurnCounts } from './types'
 
 export const OPENING_HAND_SIZE = 7
 export const PRIZE_COUNT = 6
@@ -53,13 +53,24 @@ export function expandDeck(entries: DeckEntry[], prefix = ''): CardInstance[] {
   return out
 }
 
+/**
+ * The engine's default when no automation is passed: everything by hand except Knock Outs at HP,
+ * which attacks always did. Tests rely on it, so a game only draws or checks up when asked to.
+ */
+export const MANUAL_AUTOMATION: Automation = { turnDraw: false, checkup: false, knockOuts: true, confusion: false }
+
+/** What a new game in the app starts with. Checkup is off in solo, where the opponent is imaginary. */
+export function defaultAutomation(mode: GameState['mode']): Automation {
+  return { turnDraw: true, checkup: mode === 'versus', knockOuts: true, confusion: true }
+}
+
 export interface PlayerDeck {
   name: string
   entries: DeckEntry[]
 }
 
 /** Shuffles each deck and draws its opening hand, player 0 first, threading one rng through both. */
-function deal(decks: PlayerDeck[], seed: number, mode: GameState['mode']): GameState {
+function deal(decks: PlayerDeck[], seed: number, mode: GameState['mode'], automation: Automation): GameState {
   let rng = seed >>> 0
   const players: PlayerState[] = []
   const log: LogEntry[] = []
@@ -77,15 +88,15 @@ function deal(decks: PlayerDeck[], seed: number, mode: GameState['mode']): GameS
         : `Shuffled the deck (${all.length} cards) and drew ${OPENING_HAND_SIZE}.`
     log.push({ n: log.length + 1, text, ...(mode === 'versus' ? { player: i } : {}) })
   })
-  return { mode, phase: 'setup', players, turn: 0, nextSlot: 1, rng, initialUids, log }
+  return { mode, phase: 'setup', players, turn: 0, nextSlot: 1, rng, initialUids, automation: { ...automation }, log }
 }
 
 /** A shuffled deck with the opening hand drawn, in the `setup` phase. Any deck size is allowed. */
-export function createGame(entries: DeckEntry[], seed: number, name = 'Player'): GameState {
-  return deal([{ name, entries }], seed, 'solo')
+export function createGame(entries: DeckEntry[], seed: number, name = 'Player', automation: Automation = MANUAL_AUTOMATION): GameState {
+  return deal([{ name, entries }], seed, 'solo', automation)
 }
 
 /** Two decks for hot-seat play, each shuffled with its opening hand drawn, in the `setup` phase. */
-export function createVersusGame(decks: [PlayerDeck, PlayerDeck], seed: number): GameState {
-  return deal(decks, seed, 'versus')
+export function createVersusGame(decks: [PlayerDeck, PlayerDeck], seed: number, automation: Automation = MANUAL_AUTOMATION): GameState {
+  return deal(decks, seed, 'versus', automation)
 }

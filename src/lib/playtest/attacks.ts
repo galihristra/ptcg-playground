@@ -81,7 +81,14 @@ export function attackNotes(state: GameState): string[] {
   if (ownTurn(state, player) === 1 && p.goingFirst) out.push('The player going first can’t attack on their first turn.')
   if (p.active.condition === 'asleep') out.push(`${topCard(p.active).card.name} is Asleep and can’t attack.`)
   if (p.active.condition === 'paralyzed') out.push(`${topCard(p.active).card.name} is Paralyzed and can’t attack.`)
-  if (p.active.condition === 'confused') out.push(`${topCard(p.active).card.name} is Confused: flip a coin first. On tails the attack does nothing and it takes 30 damage.`)
+  if (p.active.condition === 'confused') {
+    const name = topCard(p.active).card.name
+    out.push(
+      state.automation.confusion
+        ? `${name} is Confused: a coin is flipped when it attacks. On tails the attack does nothing and it takes 30 damage.`
+        : `${name} is Confused: flip a coin first. On tails the attack does nothing and it takes 30 damage.`,
+    )
+  }
   return out
 }
 
