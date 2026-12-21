@@ -1,6 +1,8 @@
 // Energy symbols for attack costs and attached Energy. Each type's image is read from
-// public/energy/<type>.svg (e.g. public/energy/fire.svg). A type without an image falls back to a
-// coloured circle with a letter.
+// public/energy/<type>.png, named by the app's type key in lower case (e.g. public/energy/lightning.png,
+// public/energy/darkness.png). The images are glossy raster art, so they stay PNG (64x64, enough for
+// the 16-20px icons on high-DPI screens). A type without an image (e.g. a new type) falls back
+// to a coloured circle with a letter.
 
 import { useState } from 'react'
 
@@ -18,7 +20,7 @@ const FALLBACK: Record<string, { letter: string; className: string }> = {
   Colorless: { letter: '', className: 'bg-slate-100 text-slate-700' },
 }
 
-export const energyIconUrl = (type: string) => `${import.meta.env.BASE_URL}energy/${type.toLowerCase()}.svg`
+export const energyIconUrl = (type: string) => `${import.meta.env.BASE_URL}energy/${type.toLowerCase()}.png`
 
 export function EnergyIcon({ type, size = 'md' }: { type: string; size?: 'sm' | 'md' }) {
   const [missing, setMissing] = useState(false)
