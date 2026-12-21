@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { assertConservation } from '../lib/playtest/invariants'
 import { reduce } from '../lib/playtest/reducer'
 import { randomSeed } from '../lib/playtest/rng'
-import { createGame, createVersusGame, type PlayerDeck } from '../lib/playtest/setup'
+import { createGame, createVersusGame, defaultAutomation, type PlayerDeck } from '../lib/playtest/setup'
 import type { Action, GameState } from '../lib/playtest/types'
 import type { DeckEntry } from '../lib/validation'
 
@@ -16,7 +16,7 @@ interface PlaytestState {
   past: GameState[]
   /** States that were undone, nearest first. Any new action clears them. */
   future: GameState[]
-  /** Starts a fresh solo game from a deck. The seed is only passed by tests. */
+  /** Starts a fresh solo game from a deck, with the app's default automation. The seed is only passed by tests. */
   start: (entries: DeckEntry[], seed?: number, name?: string) => void
   /** Starts a fresh hot-seat game between two decks (player 0 and player 1). */
   startVersus: (decks: [PlayerDeck, PlayerDeck], seed?: number) => void
@@ -41,8 +41,8 @@ const fresh = (game: GameState | null) => ({ game, past: [], future: [] })
 
 export const usePlaytestStore = create<PlaytestState>((set) => ({
   ...fresh(null),
-  start: (entries, seed, name) => set(fresh(createGame(entries, seed ?? randomSeed(), name))),
-  startVersus: (decks, seed) => set(fresh(createVersusGame(decks, seed ?? randomSeed()))),
+  start: (entries, seed, name) => set(fresh(createGame(entries, seed ?? randomSeed(), name, defaultAutomation('solo')))),
+  startVersus: (decks, seed) => set(fresh(createVersusGame(decks, seed ?? randomSeed(), defaultAutomation('versus')))),
   dispatch: (action) =>
     set((s) => {
       if (!s.game) return s

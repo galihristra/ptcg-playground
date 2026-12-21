@@ -36,7 +36,8 @@ describe('playtestStore', () => {
     store().dispatch({ type: 'START_GAME', goingFirst: true })
     store().dispatch({ type: 'DRAW', count: 2 })
     expect(store().game).toMatchObject({ phase: 'playing', turn: 1 })
-    expect(store().game?.players[0].hand).toHaveLength(9)
+    // 7 in the opening hand, 1 from the automatic turn draw, 2 drawn.
+    expect(store().game?.players[0].hand).toHaveLength(10)
   })
 
   it('keeps the same state object for a no-op action', () => {

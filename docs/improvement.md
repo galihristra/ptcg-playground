@@ -2,7 +2,7 @@
 
 This plan builds on PR #8, which adds the two-player hot-seat versus mode and the full-screen playmat. It lists what is missing after that PR and proposes an order to build it in.
 
-Status: in progress. Done: 1.1, 1.2, 1.3, 3.1, 3.3, 4.1. The rest is a proposal. Automating the game (autoplay and card effects) has its own plan at the end.
+Status: in progress. Done: 1.1, 1.2, 1.3, 1.5, 3.1, 3.3, 4.1. The rest is a proposal. Automating the game (autoplay and card effects) has its own plan at the end.
 
 ## Principles
 
@@ -160,7 +160,7 @@ The goal is that the playtester does the routine work of a game by itself, while
 | Phase | What | Notes |
 | --- | --- | --- |
 | A | Undo and redo (3.1) | Done. Makes every automatic step below safe to take back. |
-| B | Generic autoplay | Rules every card follows, no card text needed. |
+| B | Generic autoplay | Done except turn reminders (1.4). Rules every card follows, no card text needed. |
 | C | Card effects | Per-card Trainer, Ability and attack text. |
 
 ### B. Generic autoplay
@@ -171,9 +171,16 @@ The goal is that the playtester does the routine work of a game by itself, while
 - **Turn reminders:** 1.4.
 - Each automatic step has a setting, and the manual buttons stay.
 
+Done (except 1.4) as `GameState.automation` with four flags: `turnDraw`, `checkup`, `knockOuts`, `confusion`, changed with `SET_AUTOMATION` (logged, undoable) from the header's **Autoplay** pop-up. New games from the app start with everything on, except Checkup in solo (`defaultAutomation`). The engine's own default (`MANUAL_AUTOMATION`, used by tests) is all off except `knockOuts`, which attacks always did. Restart keeps the settings.
+
+- Turn draw happens at `START_GAME` for the player going first (current rules let them draw) and after each End turn. An empty deck logs "Can't draw" and `gameResult` reports the deck-out.
+- Checkup runs in `END_TURN` (so also after an attack), the player whose turn ends first. Paralysis uses the new `PokemonInPlay.conditionSinceTurn`. When Checkup is off, a **Checkup** button runs `POKEMON_CHECKUP` by hand.
+- Knock Outs (`knockOutAtHp`) run after `ATTACK`, a positive `ADD_DAMAGE` and Checkup. With them off, the attack dialog says the damage reaches the HP instead of "This Knocks Out".
+- A Confused attacker flips with the game rng inside `ATTACK`: tails logs the failed attack, puts 30 damage on the attacker and ends the turn.
+
 ### C. Card effects
 
-TCGdex has only the effect text, so effects need a definition. An effect is a list of small steps the engine already knows (draw, search the deck for cards matching a filter, discard, heal, put damage, switch, shuffle, flip a coin), with player choices as prompts. Playing a card shows what its effect will do and applies it on a click; the player can skip it and do it by hand. How effects are defined (a hand-written list for staples, patterns read from the text, or both) is being decided.
+TCGdex has only the effect text, so effects need a definition. An effect is a list of small steps the engine already knows (draw, search the deck for cards matching a filter, discard, heal, put damage, switch, shuffle, flip a coin), with player choices as prompts. Playing a card shows what its effect will do and applies it on a click; the player can skip it and do it by hand. Galih chose both: a hand-written list for staples, which wins, and simple lines read from the text ("Draw 3 cards.", "Heal 30 damage from 1 of your Pokémon.") offered as one-click suggestions for every other card.
 
 ## Out of scope
 

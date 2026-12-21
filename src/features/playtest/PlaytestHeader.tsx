@@ -1,5 +1,6 @@
 import { currentPlayer, ownTurn } from '../../lib/playtest/selectors'
 import { useHistoryAvailability } from '../../store/playtestStore'
+import { AutoplayMenu } from './AutoplayMenu'
 import { btn, primaryBtn } from './ui'
 import type { Board } from './useBoard'
 
@@ -79,12 +80,17 @@ export function PlaytestHeader({ b, me, them, deckStatus, warningCount, showOppo
           </>
         ) : (
           <>
-            <button type="button" className={primaryBtn} disabled={turnP.deck.length === 0} onClick={() => dispatch({ type: 'DRAW', count: 1, player: turnOwner })}>
+            <button type="button" className={game.automation.turnDraw ? btn : primaryBtn} disabled={turnP.deck.length === 0} onClick={() => dispatch({ type: 'DRAW', count: 1, player: turnOwner })}>
               {versus ? `Draw for ${turnP.name}` : 'Draw'}
             </button>
             <button type="button" className={btn} onClick={() => dispatch({ type: 'FLIP_COIN' })}>
               Flip coin
             </button>
+            {!game.automation.checkup && (
+              <button type="button" className={btn} onClick={() => dispatch({ type: 'POKEMON_CHECKUP' })} title="Apply Poison, Burn, Asleep and Paralysis now">
+                Checkup
+              </button>
+            )}
             <button type="button" className={btn} onClick={() => dispatch({ type: 'END_TURN' })}>
               End turn
             </button>
@@ -116,6 +122,7 @@ export function PlaytestHeader({ b, me, them, deckStatus, warningCount, showOppo
           Log
           {warningCount > 0 && <span className="ml-1.5 rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-slate-950">{warningCount}</span>}
         </button>
+        <AutoplayMenu b={b} />
         <button type="button" className={btn} onClick={onRestart}>
           Restart
         </button>

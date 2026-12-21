@@ -5,7 +5,8 @@
 import { flipCoin, mulberry32, shuffle } from '../rng'
 import { currentPlayer, findInPlay, locate, opponentOf } from '../selectors'
 import { OPENING_HAND_SIZE, PRIZE_COUNT, createGame, createVersusGame, emptyTurnCounts } from '../setup'
-import type { Action, GameState } from '../types'
+import type { Action, AutomationKey, GameState } from '../types'
+import { runCheckup } from './checkup'
 import { ZONE_LABEL, appendLog, drawCards, isPlayer, placeCard, plural, takeCard, withCounts, withPlayer } from './helpers'
 
 type Of<T extends Action['type']> = Extract<Action, { type: T }>
@@ -64,9 +65,8 @@ export function startGame(state: GameState, action: Of<'START_GAME'>): GameState
 
   if (state.mode === 'solo') {
     const order = action.goingFirst ? 'first' : 'second'
-    return appendLog(
-      next,
-      short.length > 0 ? `Game started, going ${order}. ${short[0]}. Turn 1.` : `Game started, going ${order}. Set ${PRIZE_COUNT} Prize cards. Turn 1.`,
+    return turnDraw(
+      appendLog(next, short.length > 0 ? `Game started, going ${order}. ${short[0]}. Turn 1.` : `Game started, going ${order}. Set ${PRIZE_COUNT} Prize cards. Turn 1.`),
     )
   }
 
@@ -84,7 +84,13 @@ export function startGame(state: GameState, action: Of<'START_GAME'>): GameState
       next = appendLog(next, `${p.name} took ${plural(p.mulligans, 'mulligan')}: ${next.players[other].name} may draw up to ${plural(p.mulligans, 'extra card')}.`, other)
     }
   })
-  return next
+  return turnDraw(next)
+}
+
+/** With automatic turn draw on, the player whose turn just started draws a card. An empty deck is logged and leaves the deck-out to gameResult. */
+function turnDraw(state: GameState): GameState {
+  if (!state.automation.turnDraw) return state
+  return draw(state, { type: 'DRAW', count: 1, player: currentPlayer(state) })
 }
 
 export function draw(state: GameState, action: Of<'DRAW'>): GameState {
@@ -202,19 +208,32 @@ export function coinFlip(state: GameState): GameState {
   return appendLog({ ...state, rng: flip.seed }, `Coin flip: ${flip.heads ? 'heads' : 'tails'}.`)
 }
 
+/** Ends the turn: Pokémon Checkup first (when automatic), then the next turn starts and, when automatic, its player draws. */
 export function endTurn(state: GameState): GameState {
   if (state.phase !== 'playing') return state
-  const turn = state.turn + 1
-  const next = { ...state, turn, players: state.players.map((p) => ({ ...p, turnCounts: emptyTurnCounts() })) }
-  if (state.mode === 'solo') return appendLog(next, `Turn ${turn}.`)
-  const player = currentPlayer(next)
-  return appendLog(next, `Turn ${turn}.`, player)
+  const checked = state.automation.checkup ? runCheckup(state).state : state
+  const turn = checked.turn + 1
+  const next = { ...checked, turn, players: checked.players.map((p) => ({ ...p, turnCounts: emptyTurnCounts() })) }
+  return turnDraw(appendLog(next, `Turn ${turn}.`, state.mode === 'solo' ? undefined : currentPlayer(next)))
+}
+
+const AUTOMATION_LABEL: Record<AutomationKey, string> = {
+  turnDraw: 'turn draw',
+  checkup: 'Pokémon Checkup',
+  knockOuts: 'Knock Outs',
+  confusion: 'Confusion coin flips',
+}
+
+export function setAutomation(state: GameState, action: Of<'SET_AUTOMATION'>): GameState {
+  if (!(action.key in AUTOMATION_LABEL) || state.automation[action.key] === action.value) return state
+  const next = { ...state, automation: { ...state.automation, [action.key]: action.value } }
+  return appendLog(next, `Automatic ${AUTOMATION_LABEL[action.key]}: ${action.value ? 'on' : 'off'}.`)
 }
 
 /** A fresh game from the same decks. Without a seed it takes the next value from the current rng, so it stays pure. */
 export function reset(state: GameState, action: Of<'RESET'>): GameState {
   const seed = action.seed === undefined ? mulberry32(state.rng).seed : action.seed >>> 0
   const [a, b] = state.players
-  if (state.mode === 'versus' && b) return createVersusGame([{ name: a.name, entries: a.deckEntries }, { name: b.name, entries: b.deckEntries }], seed)
-  return createGame(a.deckEntries, seed, a.name)
+  if (state.mode === 'versus' && b) return createVersusGame([{ name: a.name, entries: a.deckEntries }, { name: b.name, entries: b.deckEntries }], seed, state.automation)
+  return createGame(a.deckEntries, seed, a.name, state.automation)
 }
