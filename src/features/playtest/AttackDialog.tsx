@@ -103,21 +103,22 @@ export function AttackDialog({ b }: { b: Board }) {
             const dmg = damageLabel(a.damage)
             const modifier = parseDamage(a.damage).modifier
             return (
-              <li key={`${a.name}-${i}`} className={`rounded-lg border ${isChosen ? 'border-amber-400 bg-slate-900' : 'border-slate-800 bg-slate-900/50'} ${disabled ? 'opacity-45' : ''}`}>
+              <li key={`${a.name}-${i}`} className={`rounded-lg border ${isChosen ? 'border-amber-400 bg-slate-900' : 'border-slate-800 bg-slate-900/50'}`}>
                 <button
                   type="button"
                   aria-pressed={isChosen}
                   disabled={disabled}
-                  title={disabled ? 'Not enough Energy attached' : undefined}
                   className={`block w-full p-3 text-left ${disabled ? 'cursor-not-allowed' : ''}`}
                   onClick={() => choose(i)}
                 >
-                  <span className="flex items-center gap-2">
+                  {/* Only the attack is dimmed: the reason below stays easy to read. */}
+                  <span className={`flex items-center gap-2 ${disabled ? 'opacity-45' : ''}`}>
                     <EnergyCost cost={a.cost} />
                     <span className="mr-auto text-sm font-semibold text-slate-100">{a.name}</span>
                     {dmg && <span className="text-lg font-bold tabular-nums text-slate-100">{dmg}</span>}
                   </span>
-                  {a.effect && <span className="mt-1.5 block text-sm leading-snug text-slate-300">{a.effect}</span>}
+                  {a.effect && <span className={`mt-1.5 block text-sm leading-snug text-slate-300 ${disabled ? 'opacity-45' : ''}`}>{a.effect}</span>}
+                  {disabled && <span className="mt-1.5 block text-[11px] font-medium text-red-400">Not enough Energy attached</span>}
                   {status === 'unknown' && <span className="mt-1.5 block text-[11px] font-medium text-amber-300">Check the Special Energy attached</span>}
                 </button>
 
